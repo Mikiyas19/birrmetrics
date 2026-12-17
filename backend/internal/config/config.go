@@ -33,8 +33,12 @@ func LoadConfig() *Config {
 	}
 
 	smtpUsername := getEnv("SMTP_USERNAME", "")
+	port := getEnv("PORT", "")
+	if port == "" {
+		port = getEnv("APP_PORT", "8080")
+	}
 	return &Config{
-		Port:               getEnv("APP_PORT", "8080"),
+		Port:               port,
 		DBUrl:              getEnv("DB_URL", ""),
 		JWTAccessSecret:    getEnv("JWT_ACCESS_SECRET", "dev-access-secret"),
 		JWTRefreshSecret:   getEnv("JWT_REFRESH_SECRET", "dev-refresh-secret"),
