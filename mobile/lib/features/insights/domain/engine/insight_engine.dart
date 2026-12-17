@@ -15,12 +15,12 @@ class InsightEngine {
         _existingInsights = existingInsights;
 
   List<Insight> evaluate(InsightContext context) {
-    final newInsights = <Insight>[];
+    final candidates = <_InsightCandidate>[];
 
     for (final rule in _rules) {
       try {
-        final candidates = rule.evaluate(context);
-        for (final insight in candidates) {
+        final ruleInsights = rule.evaluate(context);
+        for (final insight in ruleInsights) {
           if (_shouldFire(insight, rule, context)) {
             final withExpiry = Insight(
               id: insight.id,
@@ -30,12 +30,12 @@ class InsightEngine {
               message: insight.message,
               payload: insight.payload,
               isRead: false,
-              triggeredAt: insight.triggeredAt,
+              triggeredAt: context.now,
               expiresAt: rule.expiresIn != null
-                  ? DateTime.now().add(rule.expiresIn!)
+                  ? context.now.add(rule.expiresIn!)
                   : null,
             );
-            newInsights.add(withExpiry);
+            candidates.add(_InsightCandidate(withExpiry, rule));
           }
         }
       } catch (e, st) {
@@ -43,39 +43,104 @@ class InsightEngine {
       }
     }
 
-    return newInsights;
+    final selectedGroups = <String, _InsightCandidate>{};
+    final ungrouped = <Insight>[];
+    for (final candidate in candidates) {
+      final group = candidate.rule.displayGroup;
+      if (group == null) {
+        ungrouped.add(candidate.insight);
+        continue;
+      }
+
+      final selected = selectedGroups[group];
+      if (selected == null || _hasHigherPriority(candidate, selected)) {
+        selectedGroups[group] = candidate;
+      }
+    }
+
+    return [
+      ...ungrouped,
+      ...selectedGroups.values.map((candidate) => candidate.insight),
+    ];
   }
 
   bool _shouldFire(Insight insight, InsightRule rule, InsightContext context) {
-    final now = DateTime.now();
+    final now = context.now;
     final currentSignature = rule.getDataSignature(context);
+    final matching = _existingInsights
+        .where(
+          (existing) =>
+              existing.ruleKey == insight.ruleKey &&
+              (existing.expiresAt == null ||
+                  existing.expiresAt!.isAfter(context.now)),
+        )
+        .toList()
+      ..sort((a, b) => b.triggeredAt.compareTo(a.triggeredAt));
+    if (matching.isEmpty) return true;
 
-    for (final existing in _existingInsights) {
-      if (existing.ruleKey != insight.ruleKey) continue;
-
-      // If the data signature changed (e.g., user spent more money),
-      // allow the rule to fire again with fresh numbers.
-      final existingSig = existing.payload?['_sig'] as String? ?? '';
-      if (currentSignature.isNotEmpty && currentSignature != existingSig) {
-        return true;
-      }
-
-      // Otherwise apply deduplication window
-      final elapsed = now.difference(existing.triggeredAt);
-      switch (rule.dedupeWindow) {
-        case 'once_per_day':
-          if (elapsed.inHours < 6) return false;
-          break;
-        case 'once_per_week':
-          if (elapsed.inDays < 3) return false;
-          break;
-        case 'once_per_month':
-          if (elapsed.inDays < 7) return false;
-          break;
-        case 'always':
-          break;
-      }
+    final latest = matching.first;
+    final existingSignature = latest.payload?['_sig'] as String? ?? '';
+    if (currentSignature.isNotEmpty &&
+        currentSignature != existingSignature) {
+      return true;
     }
-    return true;
+
+    switch (rule.dedupeWindow) {
+      case 'once_per_day':
+        return !_sameDate(latest.triggeredAt, now);
+      case 'once_per_week':
+        return !_sameWeek(latest.triggeredAt, now);
+      case 'once_per_month':
+        return latest.triggeredAt.year != now.year ||
+            latest.triggeredAt.month != now.month;
+      case 'always':
+        return false;
+      default:
+        return !_sameDate(latest.triggeredAt, now);
+    }
   }
+
+  bool _hasHigherPriority(
+    _InsightCandidate candidate,
+    _InsightCandidate selected,
+  ) {
+    if (candidate.rule.displayPriority != selected.rule.displayPriority) {
+      return candidate.rule.displayPriority > selected.rule.displayPriority;
+    }
+
+    final candidateSeverity = _severityRank(candidate.insight.severity);
+    final selectedSeverity = _severityRank(selected.insight.severity);
+    if (candidateSeverity != selectedSeverity) {
+      return candidateSeverity > selectedSeverity;
+    }
+
+    return candidate.insight.ruleKey.compareTo(selected.insight.ruleKey) < 0;
+  }
+
+  int _severityRank(InsightSeverity severity) {
+    switch (severity) {
+      case InsightSeverity.info:
+        return 0;
+      case InsightSeverity.warning:
+        return 1;
+      case InsightSeverity.critical:
+        return 2;
+    }
+  }
+
+  bool _sameDate(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  bool _sameWeek(DateTime a, DateTime b) {
+    DateTime weekStart(DateTime date) =>
+        DateTime(date.year, date.month, date.day - date.weekday + 1);
+    return weekStart(a) == weekStart(b);
+  }
+}
+
+class _InsightCandidate {
+  final Insight insight;
+  final InsightRule rule;
+
+  const _InsightCandidate(this.insight, this.rule);
 }

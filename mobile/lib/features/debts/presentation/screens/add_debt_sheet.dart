@@ -4,6 +4,14 @@ import 'package:intl/intl.dart';
 import 'package:birrmetrics/core/theme/app_spacing.dart';
 import 'package:birrmetrics/core/utils/money_formatter.dart';
 import 'package:birrmetrics/features/debts/domain/entities/debt.dart';
+import 'package:birrmetrics/features/reminders/presentation/widgets/debt_reminder_picker.dart';
+
+class DebtFormResult {
+  final Debt debt;
+  final DateTime? reminderAt;
+
+  const DebtFormResult({required this.debt, required this.reminderAt});
+}
 
 class AddDebtSheet extends ConsumerStatefulWidget {
   final Debt? existingDebt;
@@ -21,7 +29,9 @@ class _AddDebtSheetState extends ConsumerState<AddDebtSheet> {
 
   bool _isLent = true;
   DateTime? _dueDate;
-  DateTime _debtDate = DateTime.now(); // NEW: track debt creation date separately
+  DateTime? _reminderAt;
+  DateTime _debtDate =
+      DateTime.now(); // NEW: track debt creation date separately
 
   @override
   void initState() {
@@ -82,7 +92,8 @@ class _AddDebtSheetState extends ConsumerState<AddDebtSheet> {
 
   int get _totalRepaid {
     if (widget.existingDebt == null) return 0;
-    return widget.existingDebt!.amountSantim - widget.existingDebt!.remainingSantim;
+    return widget.existingDebt!.amountSantim -
+        widget.existingDebt!.remainingSantim;
   }
 
   void _submit() {
@@ -103,7 +114,8 @@ class _AddDebtSheetState extends ConsumerState<AddDebtSheet> {
       final paid = _totalRepaid;
       if (newAmountSantim < paid) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(
+          SnackBar(
+              content: Text(
             'Cannot lower amount below ${MoneyFormatter.formatSantim(paid)} — that amount has already been repaid.',
           )),
         );
@@ -137,13 +149,30 @@ class _AddDebtSheetState extends ConsumerState<AddDebtSheet> {
       isLent: _isLent,
       dueDate: _dueDate,
       status: newStatus,
-      notes: _descController.text.trim().isEmpty ? null : _descController.text.trim(),
+      notes: _descController.text.trim().isEmpty
+          ? null
+          : _descController.text.trim(),
       clientUpdatedAt: DateTime.now(),
       // Use the picked debt date, not "now"
       createdAt: widget.existingDebt?.createdAt ?? _debtDate,
     );
 
-    Navigator.pop(context, debt);
+    if (_reminderAt != null && !_reminderAt!.isAfter(DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Choose a reminder time in the future'),
+        ),
+      );
+      return;
+    }
+
+    Navigator.pop(
+      context,
+      DebtFormResult(
+        debt: debt,
+        reminderAt: widget.existingDebt == null ? _reminderAt : null,
+      ),
+    );
   }
 
   @override
@@ -171,8 +200,14 @@ class _AddDebtSheetState extends ConsumerState<AddDebtSheet> {
 
           SegmentedButton<bool>(
             segments: const [
-              ButtonSegment(value: true, label: Text('Owed to Me'), icon: Icon(Icons.arrow_downward)),
-              ButtonSegment(value: false, label: Text('I Owe'), icon: Icon(Icons.arrow_upward)),
+              ButtonSegment(
+                  value: true,
+                  label: Text('Owed to Me'),
+                  icon: Icon(Icons.arrow_downward)),
+              ButtonSegment(
+                  value: false,
+                  label: Text('I Owe'),
+                  icon: Icon(Icons.arrow_upward)),
             ],
             selected: {_isLent},
             onSelectionChanged: (Set<bool> newSelection) {
@@ -214,7 +249,8 @@ class _AddDebtSheetState extends ConsumerState<AddDebtSheet> {
               decoration: InputDecoration(
                 labelText: 'When did this happen?',
                 prefixIcon: const Icon(Icons.event),
-                suffixIcon: isEditing ? null : const Icon(Icons.arrow_drop_down),
+                suffixIcon:
+                    isEditing ? null : const Icon(Icons.arrow_drop_down),
                 helperText: isEditing
                     ? 'Debt date cannot be changed after creation'
                     : 'For backdated entries, pick a past date',
@@ -222,7 +258,9 @@ class _AddDebtSheetState extends ConsumerState<AddDebtSheet> {
               child: Text(
                 DateFormat.yMMMd().format(_debtDate),
                 style: TextStyle(
-                  color: isEditing ? Colors.grey : null,
+                  color: isEditing
+                      ? Theme.of(context).colorScheme.onSurfaceVariant
+                      : null,
                 ),
               ),
             ),
@@ -239,8 +277,14 @@ class _AddDebtSheetState extends ConsumerState<AddDebtSheet> {
                 suffixIcon: Icon(Icons.arrow_drop_down),
               ),
               child: Text(
-                _dueDate == null ? 'No due date set' : DateFormat.yMMMd().format(_dueDate!),
-                style: TextStyle(color: _dueDate == null ? Colors.grey : null),
+                _dueDate == null
+                    ? 'No due date set'
+                    : DateFormat.yMMMd().format(_dueDate!),
+                style: TextStyle(
+                  color: _dueDate == null
+                      ? Theme.of(context).colorScheme.onSurfaceVariant
+                      : null,
+                ),
               ),
             ),
           ),
@@ -254,6 +298,13 @@ class _AddDebtSheetState extends ConsumerState<AddDebtSheet> {
               prefixIcon: Icon(Icons.notes),
             ),
           ),
+          if (!isEditing) ...[
+            const SizedBox(height: AppSpacing.md),
+            DebtReminderPicker(
+              reminderAt: _reminderAt,
+              onChanged: (value) => setState(() => _reminderAt = value),
+            ),
+          ],
           const SizedBox(height: AppSpacing.xl),
 
           FilledButton(

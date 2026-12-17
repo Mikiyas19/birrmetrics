@@ -19,6 +19,8 @@ class _AddReminderSheetState extends ConsumerState<AddReminderSheet> {
   final _bodyController = TextEditingController();
   DateTime _selectedDate = DateTime.now().add(const Duration(days: 1));
   String _recurrence = 'none';
+  bool _isSaving = false;
+  String? _submissionError;
 
   @override
   void initState() {
@@ -40,44 +42,86 @@ class _AddReminderSheetState extends ConsumerState<AddReminderSheet> {
   }
 
   Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final earliestAllowed = now.add(const Duration(minutes: 1));
+    final initialDateTime = _selectedDate.isBefore(earliestAllowed)
+        ? earliestAllowed
+        : _selectedDate;
     final date = await showDatePicker(
       context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime.now(),
-      lastDate: DateTime(2030),
+      initialDate: initialDateTime,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: DateTime(2100),
     );
-    if (date != null) {
-      if (!mounted) return;
-      final time = await showTimePicker(
-        context: context,
-        initialTime: TimeOfDay.fromDateTime(_selectedDate),
+    if (date == null || !mounted) return;
+
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initialDateTime),
+    );
+    if (time == null || !mounted) return;
+
+    final selectedDateTime = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+    if (selectedDateTime
+        .isBefore(DateTime.now().add(const Duration(minutes: 1)))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Choose a time at least one minute from now'),
+        ),
       );
-      if (time != null) {
-        setState(() => _selectedDate = DateTime(
-          date.year, date.month, date.day, time.hour, time.minute,
-        ));
-      }
+      return;
     }
+
+    setState(() => _selectedDate = selectedDateTime);
   }
 
   Future<void> _submit() async {
-    if (_titleController.text.trim().isEmpty) return;
+    if (_titleController.text.trim().isEmpty) {
+      setState(() => _submissionError = 'Enter a reminder title.');
+      return;
+    }
+    if (_selectedDate
+        .isBefore(DateTime.now().add(const Duration(minutes: 1)))) {
+      setState(() => _submissionError = 'Choose a future date and time.');
+      return;
+    }
 
     final reminder = Reminder(
       id: widget.existing?.id,
       title: _titleController.text.trim(),
-      body: _bodyController.text.trim().isEmpty ? null : _bodyController.text.trim(),
+      body: _bodyController.text.trim().isEmpty
+          ? null
+          : _bodyController.text.trim(),
       nextTriggerAt: _selectedDate,
       recurrence: _recurrence,
     );
 
-    if (widget.existing == null) {
-      await ref.read(remindersProvider.notifier).addReminder(reminder);
-    } else {
-      await ref.read(remindersProvider.notifier).updateReminder(reminder);
-    }
+    setState(() {
+      _isSaving = true;
+      _submissionError = null;
+    });
 
-    if (mounted) Navigator.pop(context);
+    try {
+      if (widget.existing == null) {
+        await ref.read(remindersProvider.notifier).addReminder(reminder);
+      } else {
+        await ref.read(remindersProvider.notifier).updateReminder(reminder);
+      }
+
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _submissionError = error.toString());
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   @override
@@ -99,7 +143,6 @@ class _AddReminderSheetState extends ConsumerState<AddReminderSheet> {
               style: Theme.of(context).textTheme.headlineMedium,
               textAlign: TextAlign.center),
           const SizedBox(height: AppSpacing.lg),
-
           TextField(
             controller: _titleController,
             decoration: const InputDecoration(
@@ -108,7 +151,6 @@ class _AddReminderSheetState extends ConsumerState<AddReminderSheet> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-
           TextField(
             controller: _bodyController,
             decoration: const InputDecoration(
@@ -117,7 +159,6 @@ class _AddReminderSheetState extends ConsumerState<AddReminderSheet> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-
           InkWell(
             onTap: _pickDate,
             child: InputDecorator(
@@ -129,7 +170,6 @@ class _AddReminderSheetState extends ConsumerState<AddReminderSheet> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-
           DropdownButtonFormField<String>(
             initialValue: _recurrence,
             decoration: const InputDecoration(
@@ -145,10 +185,22 @@ class _AddReminderSheetState extends ConsumerState<AddReminderSheet> {
             onChanged: (val) => setState(() => _recurrence = val ?? 'none'),
           ),
           const SizedBox(height: AppSpacing.xl),
-
+          if (_submissionError != null) ...[
+            Text(
+              _submissionError!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           FilledButton(
-            onPressed: _submit,
-            child: Text(isEditing ? 'Save Changes' : 'Save Reminder'),
+            onPressed: _isSaving ? null : _submit,
+            child: _isSaving
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(isEditing ? 'Save Changes' : 'Save Reminder'),
           ),
         ],
       ),

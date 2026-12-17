@@ -73,7 +73,8 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
               const SizedBox(height: AppSpacing.sm),
               TextField(
                 controller: emojiController,
-                decoration: const InputDecoration(labelText: 'Emoji (optional)'),
+                decoration:
+                    const InputDecoration(labelText: 'Emoji (optional)'),
               ),
             ],
           ),
@@ -87,9 +88,11 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
                 final name = controller.text.trim();
                 if (name.isNotEmpty) {
                   await ref.read(categoriesProvider.notifier).addCategory(
-                    name,
-                    emojiController.text.trim().isEmpty ? '🏷️' : emojiController.text.trim(),
-                  );
+                        name,
+                        emojiController.text.trim().isEmpty
+                            ? '🏷️'
+                            : emojiController.text.trim(),
+                      );
                   if (context.mounted) Navigator.pop(context);
                 }
               },
@@ -105,7 +108,8 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
     final amount = double.tryParse(_amountController.text);
     if (amount == null || amount <= 0 || _selectedCategoryId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a valid amount and category')),
+        const SnackBar(
+            content: Text('Please enter a valid amount and category')),
       );
       return;
     }
@@ -115,7 +119,9 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
       categoryId: _selectedCategoryId!,
       amountSantim: MoneyFormatter.toSantim(amount),
       expenseDate: _selectedDate,
-      description: _descController.text.trim().isEmpty ? null : _descController.text.trim(),
+      description: _descController.text.trim().isEmpty
+          ? null
+          : _descController.text.trim(),
       clientUpdatedAt: DateTime.now(),
       createdAt: widget.existingExpense?.createdAt ?? DateTime.now(),
     );
@@ -165,20 +171,22 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.lg),
-
               TextField(
                 controller: _amountController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
                 autofocus: true,
-                style: Theme.of(context).textTheme.displayMedium?.copyWith(color: AppColors.accent),
+                style: Theme.of(context)
+                    .textTheme
+                    .displayMedium
+                    ?.copyWith(color: AppColors.warningFor(context)),
                 decoration: const InputDecoration(
                   hintText: '0.00',
                   prefixText: 'ETB ',
-                  prefixStyle: TextStyle(color: AppColors.textMuted, fontSize: 24),
+                  prefixStyle: TextStyle(fontSize: 24),
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-
               InkWell(
                 onTap: _pickDate,
                 borderRadius: BorderRadius.circular(12),
@@ -195,11 +203,11 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
                 ),
               ),
               const SizedBox(height: AppSpacing.lg),
-
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Category', style: Theme.of(context).textTheme.labelLarge),
+                  Text('Category',
+                      style: Theme.of(context).textTheme.labelLarge),
                   TextButton.icon(
                     onPressed: _openAddCategoryDialog,
                     icon: const Icon(Icons.add, size: 16),
@@ -212,7 +220,6 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
                 ],
               ),
               const SizedBox(height: AppSpacing.sm),
-
               Wrap(
                 spacing: AppSpacing.xs,
                 runSpacing: AppSpacing.xs,
@@ -221,17 +228,23 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
                   return ChoiceChip(
                     label: Text('${cat.icon}  ${cat.name}'),
                     selected: isSelected,
-                    onSelected: (val) => setState(() => _selectedCategoryId = cat.id),
-                    selectedColor: AppColors.accent.withValues(alpha: 0.2),
+                    onSelected: (val) =>
+                        setState(() => _selectedCategoryId = cat.id),
+                    selectedColor:
+                        AppColors.accentFor(context).withValues(alpha: 0.2),
                     labelStyle: TextStyle(
-                      color: isSelected ? AppColors.accent : (isDark ? AppColors.darkText : AppColors.textPrimary),
-                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      color: isSelected
+                          ? AppColors.accentFor(context)
+                          : (isDark
+                              ? AppColors.darkText
+                              : AppColors.textPrimary),
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
                     ),
                   );
                 }).toList(),
               ),
               const SizedBox(height: AppSpacing.lg),
-
               TextField(
                 controller: _descController,
                 textCapitalization: TextCapitalization.sentences,
@@ -241,7 +254,6 @@ class _AddExpenseSheetState extends ConsumerState<AddExpenseSheet> {
                 ),
               ),
               const SizedBox(height: AppSpacing.xl),
-
               FilledButton(
                 onPressed: _submit,
                 child: Text(isEditing ? 'Save Changes' : 'Save Expense'),

@@ -9,12 +9,22 @@ class DebtOverdueRule extends InsightRule {
   String get key => 'DEBT_OVERDUE';
 
   @override
+  String? get displayGroup => 'debt_deadline';
+
+  @override
+  int get displayPriority => 20;
+
+  @override
   String get dedupeWindow => 'once_per_day';
 
   @override
   List<Insight> evaluate(InsightContext ctx) {
+    final today = DateTime(ctx.now.year, ctx.now.month, ctx.now.day);
     final overdue = ctx.activeDebts
-        .where((d) => d.dueDate != null && d.dueDate!.isBefore(ctx.now))
+        .where((d) =>
+            d.dueDate != null &&
+            DateTime(d.dueDate!.year, d.dueDate!.month, d.dueDate!.day)
+                .isBefore(today))
         .toList();
     if (overdue.isEmpty) return [];
     final total = overdue.fold<int>(0, (s, d) => s + d.remainingSantim);
@@ -37,16 +47,25 @@ class DebtDueSoonRule extends InsightRule {
   String get key => 'DEBT_DUE_SOON';
 
   @override
+  String? get displayGroup => 'debt_deadline';
+
+  @override
+  int get displayPriority => 10;
+
+  @override
   String get dedupeWindow => 'once_per_day';
 
   @override
   List<Insight> evaluate(InsightContext ctx) {
-    final threeDaysFromNow = ctx.now.add(const Duration(days: 3));
+    final today = DateTime(ctx.now.year, ctx.now.month, ctx.now.day);
+    final threeDaysFromNow = today.add(const Duration(days: 3));
     final dueSoon = ctx.activeDebts
-        .where((d) =>
-    d.dueDate != null &&
-        d.dueDate!.isAfter(ctx.now) &&
-        d.dueDate!.isBefore(threeDaysFromNow))
+        .where((d) {
+          if (d.dueDate == null) return false;
+          final dueDate =
+              DateTime(d.dueDate!.year, d.dueDate!.month, d.dueDate!.day);
+          return !dueDate.isBefore(today) && !dueDate.isAfter(threeDaysFromNow);
+        })
         .toList();
     if (dueSoon.isEmpty) return [];
     return [

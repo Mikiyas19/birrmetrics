@@ -5,6 +5,7 @@ class InsightContext {
   final DateTime now;
   final List<Expense> monthExpenses;
   final List<Expense> last7DaysExpenses;
+  final List<Expense> last30DaysExpenses;
   final List<Expense> lastMonthExpenses;
   final List<Debt> activeDebts;
   final int monthlyBudgetSantim;
@@ -18,6 +19,7 @@ class InsightContext {
     required this.now,
     required this.monthExpenses,
     required this.last7DaysExpenses,
+    required this.last30DaysExpenses,
     required this.lastMonthExpenses,
     required this.activeDebts,
     required this.monthlyBudgetSantim,

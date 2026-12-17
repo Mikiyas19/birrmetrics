@@ -38,6 +38,7 @@ CREATE INDEX IF NOT EXISTS idx_categories_user ON categories(user_id);
 CREATE TABLE IF NOT EXISTS expenses (
     id SERIAL PRIMARY KEY,
     user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    sync_id UUID,
     category_id INT NOT NULL REFERENCES categories(id),
     amount_santim BIGINT NOT NULL CHECK (amount_santim > 0),
     expense_date DATE NOT NULL,
@@ -50,11 +51,14 @@ CREATE TABLE IF NOT EXISTS expenses (
 
 CREATE INDEX IF NOT EXISTS idx_expenses_user_date ON expenses(user_id, expense_date DESC);
 CREATE INDEX IF NOT EXISTS idx_expenses_user_cat ON expenses(user_id, category_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_expenses_user_sync_id
+    ON expenses(user_id, sync_id) WHERE sync_id IS NOT NULL;
 
 -- 4. Debts
 CREATE TABLE IF NOT EXISTS debts (
     id SERIAL PRIMARY KEY,
     user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    sync_id UUID,
     counterparty VARCHAR(100) NOT NULL,
     counterparty_phone VARCHAR(20),
     amount_santim BIGINT NOT NULL CHECK (amount_santim > 0),
@@ -69,6 +73,8 @@ CREATE TABLE IF NOT EXISTS debts (
 );
 
 CREATE INDEX IF NOT EXISTS idx_debts_user_status ON debts(user_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_debts_user_sync_id
+    ON debts(user_id, sync_id) WHERE sync_id IS NOT NULL;
 
 -- 5. Repayments
 CREATE TABLE IF NOT EXISTS repayments (

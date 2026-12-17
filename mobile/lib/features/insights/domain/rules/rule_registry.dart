@@ -17,14 +17,11 @@ final List<InsightRule> allInsightRules = [
   // Category rules
   TopCategoryRule(),
   CategorySpikeRule(),
-  NewCategoryRule(),
   HeavyUncategorizedRule(),
 
   // Spending pattern rules
   DailySpikeRule(),
   LargestTransactionRule(),
-  MonthStartRule(),
-  NoSpendRule(),
   WeekendSpikeRule(),
 
   // Debt rules
@@ -35,7 +32,6 @@ final List<InsightRule> allInsightRules = [
   DebtNoDueDateRule(),
 
   // Positive rules
-  FirstExpenseRule(),
   SpendStreakRule(),
   SavingsOpportunityRule(),
 ];

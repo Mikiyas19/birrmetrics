@@ -7,6 +7,8 @@ import 'package:birrmetrics/core/utils/money_formatter.dart';
 import 'package:birrmetrics/features/debts/domain/entities/debt.dart';
 import 'package:birrmetrics/features/debts/presentation/providers/debt_providers.dart';
 import 'package:birrmetrics/features/debts/presentation/screens/add_debt_sheet.dart';
+import 'package:birrmetrics/features/reminders/domain/entities/reminder.dart';
+import 'package:birrmetrics/features/reminders/presentation/providers/reminder_providers.dart';
 
 class DebtsScreen extends ConsumerStatefulWidget {
   const DebtsScreen({super.key});
@@ -15,7 +17,8 @@ class DebtsScreen extends ConsumerStatefulWidget {
   ConsumerState<DebtsScreen> createState() => _DebtsScreenState();
 }
 
-class _DebtsScreenState extends ConsumerState<DebtsScreen> with SingleTickerProviderStateMixin {
+class _DebtsScreenState extends ConsumerState<DebtsScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
   @override
@@ -31,26 +34,48 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> with SingleTickerProv
   }
 
   void _openAddDebtSheet() async {
-    final Debt? newDebt = await showModalBottomSheet<Debt>(
+    final DebtFormResult? result = await showModalBottomSheet<DebtFormResult>(
       context: context,
       isScrollControlled: true,
       builder: (_) => const AddDebtSheet(),
     );
 
-    if (newDebt != null) {
-      await ref.read(debtsProvider.notifier).addDebt(newDebt);
+    if (result != null) {
+      final debtId =
+          await ref.read(debtsProvider.notifier).addDebt(result.debt);
+      if (result.reminderAt != null) {
+        try {
+          await ref.read(remindersProvider.notifier).addReminder(
+                Reminder(
+                  debtId: debtId,
+                  title: 'Debt repayment reminder',
+                  body: 'Repayment due with ${result.debt.counterparty}.',
+                  nextTriggerAt: result.reminderAt!,
+                ),
+              );
+        } catch (error) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content:
+                    Text('Debt saved, but reminder could not be added: $error'),
+              ),
+            );
+          }
+        }
+      }
     }
   }
 
   Future<void> _openEditDebtSheet(Debt debt) async {
-    final Debt? updated = await showModalBottomSheet<Debt>(
+    final DebtFormResult? result = await showModalBottomSheet<DebtFormResult>(
       context: context,
       isScrollControlled: true,
       builder: (_) => AddDebtSheet(existingDebt: debt),
     );
 
-    if (updated != null) {
-      await ref.read(debtsProvider.notifier).updateDebt(updated);
+    if (result != null) {
+      await ref.read(debtsProvider.notifier).updateDebt(result.debt);
     }
   }
 
@@ -60,7 +85,8 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> with SingleTickerProv
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Delete Debt?'),
-          content: Text('Are you sure you want to delete the debt with ${debt.counterparty}? This action cannot be undone.'),
+          content: Text(
+              'Are you sure you want to delete the debt with ${debt.counterparty}? This action cannot be undone.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
@@ -71,7 +97,11 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> with SingleTickerProv
                 await ref.read(debtsProvider.notifier).deleteDebt(debt.id!);
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
               },
-              style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+              style: FilledButton.styleFrom(
+                backgroundColor:
+                    Theme.of(dialogContext).colorScheme.surfaceContainerHighest,
+                foregroundColor: Theme.of(dialogContext).colorScheme.error,
+              ),
               child: const Text('Delete'),
             ),
           ],
@@ -104,6 +134,7 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> with SingleTickerProv
       ),
       body: TabBarView(
         controller: _tabController,
+        physics: const NeverScrollableScrollPhysics(),
         children: [
           _buildDebtList(state.lentDebts, isLent: true),
           _buildDebtList(state.borrowedDebts, isLent: false),
@@ -113,7 +144,8 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> with SingleTickerProv
     );
   }
 
-  Widget _buildDebtList(AsyncValue<List<Debt>> asyncDebts, {required bool isLent}) {
+  Widget _buildDebtList(AsyncValue<List<Debt>> asyncDebts,
+      {required bool isLent}) {
     return asyncDebts.when(
       data: (debts) {
         if (debts.isEmpty) {
@@ -124,12 +156,16 @@ class _DebtsScreenState extends ConsumerState<DebtsScreen> with SingleTickerProv
                 Icon(
                   isLent ? Icons.arrow_downward : Icons.arrow_upward,
                   size: 64,
-                  color: AppColors.textMuted,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
-                  isLent ? 'Nobody owes you money yet.' : 'You don\'t owe anyone.',
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: AppColors.textMuted),
+                  isLent
+                      ? 'Nobody owes you money yet.'
+                      : 'You don\'t owe anyone.',
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                 ),
               ],
             ),
@@ -183,8 +219,14 @@ class _DebtCard extends ConsumerWidget {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.delete, color: AppColors.danger),
-                title: const Text('Delete Debt', style: TextStyle(color: AppColors.danger)),
+                leading: Icon(
+                  Icons.delete,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+                title: Text(
+                  'Delete Debt',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
                 onTap: () {
                   Navigator.pop(context);
                   onDelete();
@@ -205,8 +247,8 @@ class _DebtCard extends ConsumerWidget {
           title: const Text('Settle Debt?'),
           content: Text(
             'This will mark the full remaining balance of '
-                '${MoneyFormatter.formatSantim(debt.remainingSantim)} as paid today. '
-                'The full amount will appear in the history.',
+            '${MoneyFormatter.formatSantim(debt.remainingSantim)} as paid today. '
+            'The full amount will appear in the history.',
           ),
           actions: [
             TextButton(
@@ -232,113 +274,119 @@ class _DebtCard extends ConsumerWidget {
     // FIX: Normalize both dates to midnight to avoid time-component comparison bugs
     final now = DateTime.now();
     final todayDate = DateTime(now.year, now.month, now.day);
-    final createdDate = DateTime(debt.createdAt.year, debt.createdAt.month, debt.createdAt.day);
+    final createdDate =
+        DateTime(debt.createdAt.year, debt.createdAt.month, debt.createdAt.day);
 
     // earliestDate cannot be after today (defensive)
-    final earliestDate = createdDate.isAfter(todayDate) ? todayDate : createdDate;
+    final earliestDate =
+        createdDate.isAfter(todayDate) ? todayDate : createdDate;
     final latestDate = todayDate;
 
-    DateTime selectedDate = todayDate.isBefore(earliestDate) ? earliestDate : todayDate;
+    DateTime selectedDate =
+        todayDate.isBefore(earliestDate) ? earliestDate : todayDate;
     final maxRepayable = debt.remainingSantim;
 
     showDialog(
       context: context,
       builder: (context) {
-        return StatefulBuilder(
-            builder: (context, setState) {
-              final bool onlyOneDay = earliestDate.isAtSameMomentAs(latestDate);
-              final String dateHint = onlyOneDay
-                  ? 'Only ${DateFormat.yMMMd().format(earliestDate)} available'
-                  : 'Between ${DateFormat.yMMMd().format(earliestDate)} and ${DateFormat.yMMMd().format(latestDate)}';
+        return StatefulBuilder(builder: (context, setState) {
+          final bool onlyOneDay = earliestDate.isAtSameMomentAs(latestDate);
+          final String dateHint = onlyOneDay
+              ? 'Only ${DateFormat.yMMMd().format(earliestDate)} available'
+              : 'Between ${DateFormat.yMMMd().format(earliestDate)} and ${DateFormat.yMMMd().format(latestDate)}';
 
-              return AlertDialog(
-                title: Text('Repay to ${debt.counterparty}'),
-                content: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Remaining balance: ${MoneyFormatter.formatSantim(debt.remainingSantim)}'),
-                    const SizedBox(height: AppSpacing.md),
-                    TextField(
-                      controller: controller,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(
-                        labelText: 'Amount to repay',
-                        prefixText: 'ETB ',
-                        helperText: 'Max: ${MoneyFormatter.formatSantim(maxRepayable)}',
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    InkWell(
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: selectedDate,
-                          firstDate: earliestDate,
-                          lastDate: latestDate,
-                          helpText: 'Select repayment date',
-                          fieldLabelText: 'Repayment Date',
-                          fieldHintText: 'MM/DD/YYYY',
-                          errorFormatText: 'Invalid date format',
-                          errorInvalidText: 'Date must be between '
-                              '${DateFormat.yMMMd().format(earliestDate)} and '
-                              '${DateFormat.yMMMd().format(latestDate)}',
-                        );
-                        if (picked != null) {
-                          setState(() => selectedDate = picked);
-                        }
-                      },
-                      borderRadius: BorderRadius.circular(12),
-                      child: InputDecorator(
-                        decoration: InputDecoration(
-                          labelText: 'Date',
-                          prefixIcon: const Icon(Icons.calendar_today),
-                          helperText: dateHint,
-                          suffixIcon: const Icon(Icons.arrow_drop_down),
-                        ),
-                        child: Text(
-                          DateFormat.yMMMd().format(selectedDate),
-                          style: Theme.of(context).textTheme.bodyLarge,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Cancel'),
+          return AlertDialog(
+            title: Text('Repay to ${debt.counterparty}'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                    'Remaining balance: ${MoneyFormatter.formatSantim(debt.remainingSantim)}'),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: controller,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(
+                    labelText: 'Amount to repay',
+                    prefixText: 'ETB ',
+                    helperText:
+                        'Max: ${MoneyFormatter.formatSantim(maxRepayable)}',
                   ),
-                  FilledButton(
-                    onPressed: () async {
-                      final amount = double.tryParse(controller.text);
-                      if (amount == null || amount <= 0) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Please enter a valid amount')),
-                        );
-                        return;
-                      }
-                      final amountSantim = MoneyFormatter.toSantim(amount);
-                      if (amountSantim > maxRepayable) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(
+                ),
+                const SizedBox(height: AppSpacing.md),
+                InkWell(
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: selectedDate,
+                      firstDate: earliestDate,
+                      lastDate: latestDate,
+                      helpText: 'Select repayment date',
+                      fieldLabelText: 'Repayment Date',
+                      fieldHintText: 'MM/DD/YYYY',
+                      errorFormatText: 'Invalid date format',
+                      errorInvalidText: 'Date must be between '
+                          '${DateFormat.yMMMd().format(earliestDate)} and '
+                          '${DateFormat.yMMMd().format(latestDate)}',
+                    );
+                    if (picked != null) {
+                      setState(() => selectedDate = picked);
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      labelText: 'Date',
+                      prefixIcon: const Icon(Icons.calendar_today),
+                      helperText: dateHint,
+                      suffixIcon: const Icon(Icons.arrow_drop_down),
+                    ),
+                    child: Text(
+                      DateFormat.yMMMd().format(selectedDate),
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  final amount = double.tryParse(controller.text);
+                  if (amount == null || amount <= 0) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text('Please enter a valid amount')),
+                    );
+                    return;
+                  }
+                  final amountSantim = MoneyFormatter.toSantim(amount);
+                  if (amountSantim > maxRepayable) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                          content: Text(
                               'You can only repay up to ${MoneyFormatter.formatSantim(maxRepayable)}')),
-                        );
-                        return;
-                      }
-                      await ref.read(debtsProvider.notifier).partialRepay(
+                    );
+                    return;
+                  }
+                  await ref.read(debtsProvider.notifier).partialRepay(
                         debt.id!,
                         amountSantim,
                         selectedDate,
                       );
-                      if (context.mounted) Navigator.pop(context);
-                    },
-                    child: const Text('Repay'),
-                  ),
-                ],
-              );
-            }
-        );
+                  if (context.mounted) Navigator.pop(context);
+                },
+                child: const Text('Repay'),
+              ),
+            ],
+          );
+        });
       },
     );
   }
@@ -351,7 +399,8 @@ class _DebtCard extends ConsumerWidget {
           title: Text('History with ${debt.counterparty}'),
           content: Consumer(
             builder: (consumerContext, consumerRef, child) {
-              final historyAsync = consumerRef.watch(repaymentHistoryProvider(debt.id!));
+              final historyAsync =
+                  consumerRef.watch(repaymentHistoryProvider(debt.id!));
 
               return SizedBox(
                 width: double.maxFinite,
@@ -364,17 +413,19 @@ class _DebtCard extends ConsumerWidget {
                         Expanded(
                           child: _SummaryTile(
                             label: 'Total Debt',
-                            value: MoneyFormatter.formatSantim(debt.amountSantim),
+                            value:
+                                MoneyFormatter.formatSantim(debt.amountSantim),
                             color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                         Expanded(
                           child: _SummaryTile(
                             label: 'Remaining',
-                            value: MoneyFormatter.formatSantim(debt.remainingSantim),
+                            value: MoneyFormatter.formatSantim(
+                                debt.remainingSantim),
                             color: debt.remainingSantim == 0
-                                ? AppColors.success
-                                : AppColors.warning,
+                                ? AppColors.successFor(context)
+                                : AppColors.warningFor(context),
                             align: CrossAxisAlignment.center,
                           ),
                         ),
@@ -382,7 +433,9 @@ class _DebtCard extends ConsumerWidget {
                           child: _SummaryTile(
                             label: 'Status',
                             value: debt.status.toUpperCase(),
-                            color: debt.status == 'settled' ? AppColors.success : AppColors.warning,
+                            color: debt.status == 'settled'
+                                ? AppColors.successFor(context)
+                                : AppColors.warningFor(context),
                             align: CrossAxisAlignment.end,
                           ),
                         ),
@@ -395,21 +448,28 @@ class _DebtCard extends ConsumerWidget {
                       child: historyAsync.when(
                         data: (repayments) {
                           if (repayments.isEmpty) {
-                            return const Center(child: Text('No repayments recorded yet.'));
+                            return const Center(
+                                child: Text('No repayments recorded yet.'));
                           }
                           return ListView.builder(
                             itemCount: repayments.length,
                             itemBuilder: (context, index) {
                               final repayment = repayments[index];
                               return ListTile(
-                                leading: const Icon(Icons.check_circle, color: AppColors.success),
-                                title: Text(MoneyFormatter.formatSantim(repayment.amountSantim)),
-                                subtitle: Text(DateFormat.yMMMd().format(repayment.repaymentDate)),
+                                leading: Icon(
+                                  Icons.check_circle,
+                                  color: AppColors.successFor(context),
+                                ),
+                                title: Text(MoneyFormatter.formatSantim(
+                                    repayment.amountSantim)),
+                                subtitle: Text(DateFormat.yMMMd()
+                                    .format(repayment.repaymentDate)),
                               );
                             },
                           );
                         },
-                        loading: () => const Center(child: CircularProgressIndicator()),
+                        loading: () =>
+                            const Center(child: CircularProgressIndicator()),
                         error: (err, _) => Center(child: Text('Error: $err')),
                       ),
                     ),
@@ -439,14 +499,25 @@ class _DebtCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isPartial = debt.status == 'partial';
     final isSettled = debt.status == 'settled';
-    final isOverdue = debt.dueDate != null && debt.dueDate!.isBefore(DateTime.now());
+    final isOverdue =
+        debt.dueDate != null && debt.dueDate!.isBefore(DateTime.now());
     final showActions = !isSettled;
 
     final displayAmount = isSettled ? debt.amountSantim : debt.remainingSantim;
-    final displayColor = isSettled ? AppColors.textMuted : (debt.isLent ? AppColors.accent : AppColors.danger);
+    final displayColor = isSettled
+        ? Theme.of(context).colorScheme.onSurfaceVariant
+        : (debt.isLent
+            ? AppColors.successFor(context)
+            : AppColors.warningFor(context));
 
-    final settledIcon = debt.isLent ? Icons.check_circle : Icons.check_circle_outline;
-    final settledColor = debt.isLent ? AppColors.success : AppColors.info;
+    final settledIcon =
+        debt.isLent ? Icons.check_circle : Icons.check_circle_outline;
+    final settledColor = debt.isLent
+        ? AppColors.successFor(context)
+        : Theme.of(context).colorScheme.tertiary;
+    final directionColor = debt.isLent
+        ? AppColors.successFor(context)
+        : AppColors.warningFor(context);
     final settledLabel = debt.isLent ? 'You were paid' : 'You paid';
 
     return Card(
@@ -469,10 +540,14 @@ class _DebtCard extends ConsumerWidget {
                         CircleAvatar(
                           backgroundColor: isSettled
                               ? settledColor.withValues(alpha: 0.2)
-                              : (debt.isLent ? AppColors.accent.withValues(alpha: 0.2) : AppColors.danger.withValues(alpha: 0.2)),
+                              : directionColor.withValues(alpha: 0.2),
                           child: Icon(
-                            isSettled ? settledIcon : (debt.isLent ? Icons.arrow_downward : Icons.arrow_upward),
-                            color: isSettled ? settledColor : (debt.isLent ? AppColors.accent : AppColors.danger),
+                            isSettled
+                                ? settledIcon
+                                : (debt.isLent
+                                    ? Icons.arrow_downward
+                                    : Icons.arrow_upward),
+                            color: isSettled ? settledColor : directionColor,
                             size: 20,
                           ),
                         ),
@@ -483,17 +558,33 @@ class _DebtCard extends ConsumerWidget {
                             children: [
                               Text(
                                 debt.counterparty,
-                                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  decoration: isSettled ? TextDecoration.lineThrough : null,
-                                  color: isSettled ? AppColors.textMuted : null,
-                                ),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(
+                                      decoration: isSettled
+                                          ? TextDecoration.lineThrough
+                                          : null,
+                                      color: isSettled
+                                          ? Theme.of(context)
+                                              .colorScheme
+                                              .onSurfaceVariant
+                                          : null,
+                                    ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
                               if (debt.notes != null && debt.notes!.isNotEmpty)
                                 Text(
                                   debt.notes!,
-                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textMuted),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -509,18 +600,20 @@ class _DebtCard extends ConsumerWidget {
                       Text(
                         MoneyFormatter.formatSantim(displayAmount),
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: displayColor,
-                          decoration: isSettled ? TextDecoration.lineThrough : null,
-                        ),
+                              fontWeight: FontWeight.bold,
+                              color: displayColor,
+                              decoration:
+                                  isSettled ? TextDecoration.lineThrough : null,
+                            ),
                       ),
                       if (isSettled)
                         Text(
                           settledLabel,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: settledColor,
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: settledColor,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                         ),
                     ],
                   ),
@@ -530,35 +623,56 @@ class _DebtCard extends ConsumerWidget {
               Row(
                 children: [
                   if (debt.dueDate != null && !isSettled) ...[
-                    Icon(Icons.calendar_today, size: 14, color: isOverdue ? AppColors.danger : AppColors.textMuted),
+                    Icon(Icons.calendar_today,
+                        size: 14,
+                        color: isOverdue
+                            ? Theme.of(context).colorScheme.error
+                            : Theme.of(context).colorScheme.onSurfaceVariant),
                     const SizedBox(width: 4),
                     Text(
                       'Due: ${DateFormat.yMMMd().format(debt.dueDate!)}',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: isOverdue ? AppColors.danger : AppColors.textMuted,
-                        fontWeight: isOverdue ? FontWeight.bold : FontWeight.normal,
-                      ),
+                            color: isOverdue
+                                ? Theme.of(context).colorScheme.error
+                                : Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                            fontWeight:
+                                isOverdue ? FontWeight.bold : FontWeight.normal,
+                          ),
                     ),
                     const Spacer(),
                   ] else
                     const Spacer(),
                   if (isPartial)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
-                        color: AppColors.warning.withValues(alpha: 0.2),
+                        color: AppColors.warningFor(context)
+                            .withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: const Text('Partial', style: TextStyle(color: AppColors.warning, fontSize: 11, fontWeight: FontWeight.bold)),
+                      child: Text('Partial',
+                          style: TextStyle(
+                            color: AppColors.warningFor(context),
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          )),
                     ),
                   if (isSettled)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
                         color: settledColor.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Text('Settled', style: TextStyle(color: settledColor, fontSize: 11, fontWeight: FontWeight.bold)),
+                      child: Text('Settled',
+                          style: TextStyle(
+                              color: settledColor,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold)),
                     ),
                 ],
               ),
@@ -578,8 +692,9 @@ class _DebtCard extends ConsumerWidget {
                       child: FilledButton.tonal(
                         onPressed: () => _confirmSettle(context, ref),
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.accent.withValues(alpha: 0.15),
-                          foregroundColor: AppColors.accent,
+                          backgroundColor: AppColors.accentFor(context)
+                              .withValues(alpha: 0.15),
+                          foregroundColor: AppColors.accentFor(context),
                           minimumSize: const Size(0, 40),
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                         ),
@@ -618,9 +733,9 @@ class _SummaryTile extends StatelessWidget {
         Text(
           value,
           style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: color,
-          ),
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
         ),
       ],
     );

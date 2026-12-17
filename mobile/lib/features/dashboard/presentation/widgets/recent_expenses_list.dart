@@ -37,8 +37,14 @@ class RecentExpensesList extends ConsumerWidget {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.delete, color: AppColors.danger),
-              title: const Text('Delete Expense', style: TextStyle(color: AppColors.danger)),
+              leading: Icon(
+                Icons.delete,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              title: Text(
+                'Delete Expense',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
               onTap: () {
                 Navigator.pop(sheetContext);
                 _confirmDelete(context, ref, expense);
@@ -66,7 +72,11 @@ class RecentExpensesList extends ConsumerWidget {
               ref.read(expensesProvider.notifier).deleteExpense(expense.id!);
               Navigator.pop(dialogContext);
             },
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            style: FilledButton.styleFrom(
+              backgroundColor:
+                  Theme.of(context).colorScheme.surfaceContainerHighest,
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
             child: const Text('Delete'),
           ),
         ],
@@ -84,9 +94,10 @@ class RecentExpensesList extends ConsumerWidget {
         ? exp.description!
         : catName;
 
-    final subtitleText = (exp.description != null && exp.description!.isNotEmpty)
-        ? '$dateStr • $catName'
-        : dateStr;
+    final subtitleText =
+        (exp.description != null && exp.description!.isNotEmpty)
+            ? '$dateStr • $catName'
+            : dateStr;
 
     return ListTile(
       contentPadding: EdgeInsets.zero,
@@ -103,8 +114,13 @@ class RecentExpensesList extends ConsumerWidget {
       subtitle: Text(subtitleText),
       trailing: Text(
         MoneyFormatter.formatSantim(exp.amountSantim),
-        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+        style: TextStyle(
+          fontWeight: FontWeight.bold,
+          fontSize: 15,
+          color: AppColors.warningFor(context),
+        ),
       ),
+      onTap: () => _showActionSheet(context, ref, exp),
       onLongPress: () => _showActionSheet(context, ref, exp),
     );
   }
@@ -122,7 +138,7 @@ class RecentExpensesList extends ConsumerWidget {
       return Column(
         children: List.generate(
           expenses.length,
-              (index) => _buildItem(context, ref, index),
+          (index) => _buildItem(context, ref, index),
         ),
       );
     }

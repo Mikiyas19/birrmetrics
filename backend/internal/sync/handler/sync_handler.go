@@ -32,12 +32,13 @@ func (h *SyncHandler) Push(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.svc.ProcessBatch(r.Context(), uid, payload); err != nil {
+	result, err := h.svc.ProcessBatch(r.Context(), uid, payload)
+	if err != nil {
 		response.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	response.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	response.JSON(w, http.StatusOK, result)
 }
 
 // GET /api/v1/sync/pull?since=timestamp

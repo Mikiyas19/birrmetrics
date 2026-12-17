@@ -3,6 +3,7 @@ import 'package:birrmetrics/features/debts/data/models/debt_model.dart';
 import 'package:birrmetrics/features/debts/domain/entities/debt.dart';
 import 'package:birrmetrics/features/debts/domain/entities/repayment.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
 
 class DebtRepository {
   Future<Database> get _db async => await AppDatabase.instance;
@@ -168,7 +169,21 @@ class DebtRepository {
 
   Future<List<Map<String, dynamic>>> getUnsyncedDebts() async {
     final db = await _db;
-    return await db.query(
+    final missingIds = await db.query(
+      'debts',
+      columns: ['id'],
+      where: 'sync_id IS NULL',
+    );
+    for (final row in missingIds) {
+      await db.update(
+        'debts',
+        {'sync_id': const Uuid().v4()},
+        where: 'id = ?',
+        whereArgs: [row['id']],
+      );
+    }
+
+    return db.query(
       'debts',
       where: 'is_synced = 0',
       orderBy: 'created_at ASC',
@@ -180,32 +195,72 @@ class DebtRepository {
     final db = await _db;
     final placeholders = List.filled(ids.length, '?').join(',');
     await db.rawUpdate(
-      'UPDATE debts SET is_synced = 1, sync_status = ? WHERE id IN ($placeholders)',
+      'UPDATE debts SET is_synced = 1, sync_status = ?, legacy_server_id = NULL WHERE id IN ($placeholders)',
       ['synced', ...ids],
     );
+  }
+
+  Future<void> updateSyncIds(Map<int, String> syncIds) async {
+    final db = await _db;
+    await db.transaction((transaction) async {
+      for (final entry in syncIds.entries) {
+        await transaction.update(
+          'debts',
+          {'sync_id': entry.value},
+          where: 'id = ?',
+          whereArgs: [entry.key],
+        );
+      }
+    });
   }
 
   Future<bool> insertPulledDebt(Map<String, dynamic> data) async {
     final db = await _db;
 
-    final existing = await db.query('debts', where: 'id = ?', whereArgs: [data['id']]);
-    if (existing.isNotEmpty) return false;
+    final syncId = data['sync_id'];
+    if (syncId is! String || syncId.isEmpty) {
+      throw const FormatException('Pulled debt is missing its sync ID');
+    }
+    final existing = await db.query(
+      'debts',
+      where: 'sync_id = ?',
+      whereArgs: [syncId],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) {
+      if ((existing.first['is_synced'] as int) == 0) return false;
+      await db.update(
+        'debts',
+        _pulledDebtValues(data),
+        where: 'id = ?',
+        whereArgs: [existing.first['id']],
+      );
+      return false;
+    }
 
     await db.insert('debts', {
-      'id': data['id'],
+      'sync_id': syncId,
+      ..._pulledDebtValues(data),
+    });
+    return true;
+  }
+
+  Map<String, dynamic> _pulledDebtValues(Map<String, dynamic> data) {
+    return {
       'user_id': 1,
       'counterparty': data['counterparty'],
+      'counterparty_phone': data['counterparty_phone'],
       'amount_santim': data['amount_santim'],
       'remaining_santim': data['remaining_santim'],
       'is_lent': data['is_lent'] == true ? 1 : 0,
       'due_date': data['due_date'],
       'status': data['status'],
+      'notes': data['notes'],
       'is_synced': 1,
       'sync_status': 'synced',
       'client_updated_at': data['client_updated_at'] ?? DateTime.now().toIso8601String(),
       'created_at': data['created_at'] ?? DateTime.now().toIso8601String(),
       'deleted_at': data['deleted_at'],
-    });
-    return true;
+    };
   }
 }

@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:birrmetrics/core/theme/app_colors.dart';
 import 'package:birrmetrics/core/theme/app_spacing.dart';
+import 'package:birrmetrics/features/auth/data/auth_service.dart';
 import 'package:birrmetrics/features/auth/presentation/providers/auth_provider.dart';
+import 'package:birrmetrics/routing/app_routes.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -61,9 +63,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           }
         },
         error: (e, _) {
+          if (e is EmailNotVerifiedException) {
+            if (context.mounted) {
+              context.push(
+                AppRoutes.verifyEmail,
+                extra: _emailController.text.trim(),
+              );
+            }
+            return;
+          }
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
+              SnackBar(
+                  content: Text(e.toString().replaceAll('Exception: ', ''))),
             );
           }
         },
@@ -72,53 +84,65 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Icon(Icons.account_balance_wallet, 
-                  size: 64, color: AppColors.accent),
-              const SizedBox(height: AppSpacing.lg),
-              Text('Welcome to BirrMetrics', 
-                  style: Theme.of(context).textTheme.headlineMedium, 
-                  textAlign: TextAlign.center),
-              const SizedBox(height: AppSpacing.xl),
-
-              TextField(
-                controller: _emailController,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Email',
-                  prefixIcon: Icon(Icons.email_outlined),
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(
+                      Icons.account_balance_wallet,
+                      size: 64,
+                      color: AppColors.accentFor(context),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      'Welcome to BirrMetrics',
+                      style: Theme.of(context).textTheme.headlineMedium,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    TextField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        labelText: 'Email',
+                        prefixIcon: Icon(Icons.email_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextField(
+                      controller: _passwordController,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Password',
+                        prefixIcon: Icon(Icons.lock_outline),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    FilledButton(
+                      onPressed: _isLoading ? null : _submit,
+                      child: _isLoading
+                          ? const CircularProgressIndicator(color: Colors.white)
+                          : const Text('Log In'),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    TextButton(
+                      onPressed: () => context.push(AppRoutes.forgotPassword),
+                      child: const Text('Forgot password?'),
+                    ),
+                    TextButton(
+                      onPressed: () => context.push(AppRoutes.register),
+                      child: const Text('Don\'t have an account? Register'),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
-
-              TextField(
-                controller: _passwordController,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Password',
-                  prefixIcon: Icon(Icons.lock_outline),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-
-              FilledButton(
-                onPressed: _isLoading ? null : _submit,
-                child: _isLoading 
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text('Log In'),
-              ),
-              const SizedBox(height: AppSpacing.md),
-
-              TextButton(
-                onPressed: () => context.push('/register'),
-                child: const Text('Don\'t have an account? Register'),
-              ),
-            ],
+            ),
           ),
         ),
       ),

@@ -31,7 +31,7 @@ class BudgetProgressCard extends ConsumerWidget {
 
         final total = budget.amountSantim;
         final remaining = (total - spent).clamp(0, total).toInt();
-        final percentUsed = (spent / total).clamp(0.0, 1.5);
+        final percentUsed = spent / total;
         final isOver = spent > total;
 
         return _BudgetProgress(
@@ -74,11 +74,14 @@ class _NoBudgetCard extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.15),
+                  color: AppColors.accentFor(context).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.savings_outlined,
-                    color: AppColors.accent, size: 24),
+                child: Icon(
+                  Icons.savings_outlined,
+                  color: AppColors.accentFor(context),
+                  size: 24,
+                ),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -91,14 +94,18 @@ class _NoBudgetCard extends StatelessWidget {
                     Text(
                       'Track your spending against a goal',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textMuted,
-                      ),
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.arrow_forward_ios,
-                  size: 16, color: AppColors.textMuted),
+              Icon(
+                Icons.arrow_forward_ios,
+                size: 16,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ],
           ),
         ),
@@ -124,20 +131,22 @@ class _BudgetProgress extends StatelessWidget {
     required this.onEdit,
   });
 
-  Color get _progressColor {
-    if (isOver) return AppColors.danger;
-    if (percentUsed >= 0.8) return AppColors.warning;
-    return AppColors.accent;
+  Color _progressColor(BuildContext context) {
+    if (isOver) return AppColors.dangerFor(context);
+    if (percentUsed >= 0.8) return AppColors.warningFor(context);
+    return AppColors.accentFor(context);
   }
 
   String get _statusText {
     if (isOver) return 'Over budget';
+    if (percentUsed >= 1) return 'At limit';
     if (percentUsed >= 0.8) return 'Close to limit';
     return 'On track';
   }
 
   @override
   Widget build(BuildContext context) {
+    final progressColor = _progressColor(context);
     return Card(
       child: InkWell(
         onTap: onEdit,
@@ -153,7 +162,7 @@ class _BudgetProgress extends StatelessWidget {
                   Row(
                     children: [
                       Icon(Icons.savings_outlined,
-                          size: 18, color: _progressColor),
+                          size: 18, color: progressColor),
                       const SizedBox(width: 6),
                       Text('Monthly Budget',
                           style: Theme.of(context).textTheme.bodyLarge),
@@ -161,15 +170,15 @@ class _BudgetProgress extends StatelessWidget {
                   ),
                   Container(
                     padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                     decoration: BoxDecoration(
-                      color: _progressColor.withValues(alpha: 0.15),
+                      color: progressColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       _statusText,
                       style: TextStyle(
-                        color: _progressColor,
+                        color: progressColor,
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                       ),
@@ -185,16 +194,17 @@ class _BudgetProgress extends StatelessWidget {
                       text: MoneyFormatter.formatSantim(
                           isOver ? spent - total : remaining),
                       style:
-                      Theme.of(context).textTheme.displayMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: _progressColor,
-                      ),
+                          Theme.of(context).textTheme.displayMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: progressColor,
+                              ),
                     ),
                     TextSpan(
                       text: isOver ? '  over' : '  left',
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: AppColors.textMuted,
-                      ),
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
                     ),
                   ],
                 ),
@@ -202,10 +212,9 @@ class _BudgetProgress extends StatelessWidget {
               const SizedBox(height: AppSpacing.xs),
               Text(
                 '${MoneyFormatter.formatSantim(spent)} of ${MoneyFormatter.formatSantim(total)} spent',
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(color: AppColors.textMuted),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
               ),
               const SizedBox(height: AppSpacing.md),
               ClipRRect(
@@ -214,8 +223,8 @@ class _BudgetProgress extends StatelessWidget {
                   value: percentUsed.clamp(0.0, 1.0),
                   minHeight: 8,
                   backgroundColor:
-                  Theme.of(context).colorScheme.surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation<Color>(_progressColor),
+                      Theme.of(context).colorScheme.surfaceContainerHighest,
+                  valueColor: AlwaysStoppedAnimation<Color>(progressColor),
                 ),
               ),
               const SizedBox(height: AppSpacing.xs),
@@ -224,17 +233,15 @@ class _BudgetProgress extends StatelessWidget {
                 children: [
                   Text(
                     '${(percentUsed * 100).toStringAsFixed(0)}% used',
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelSmall
-                        ?.copyWith(color: AppColors.textMuted),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                   ),
                   Text(
                     'Tap to edit',
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelSmall
-                        ?.copyWith(color: AppColors.textMuted),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                   ),
                 ],
               ),

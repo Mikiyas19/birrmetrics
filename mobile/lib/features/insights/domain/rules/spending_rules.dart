@@ -8,6 +8,12 @@ class DailySpikeRule extends InsightRule {
   String get key => 'DAILY_SPIKE';
 
   @override
+  String? get displayGroup => 'spending_anomaly';
+
+  @override
+  int get displayPriority => 20;
+
+  @override
   String get dedupeWindow => 'once_per_day';
 
   @override
@@ -70,6 +76,12 @@ class LargestTransactionRule extends InsightRule {
   String get key => 'LARGEST_TRANSACTION';
 
   @override
+  String? get displayGroup => 'spending_anomaly';
+
+  @override
+  int get displayPriority => 10;
+
+  @override
   String get dedupeWindow => 'once_per_week';
 
   @override
@@ -95,68 +107,6 @@ class LargestTransactionRule extends InsightRule {
         title: 'Largest expense this week',
         message: 'Your biggest expense was ${MoneyFormatter.formatSantim(largest.amountSantim)} on $desc. '
             'Review if it was expected.',
-        triggeredAt: DateTime.now(),
-      ),
-    ];
-  }
-}
-
-class MonthStartRule extends InsightRule {
-  @override
-  String get key => 'MONTH_START';
-
-  @override
-  String get dedupeWindow => 'once_per_month';
-
-  @override
-  Duration? get expiresIn => const Duration(days: 3);
-
-  @override
-  String getDataSignature(InsightContext context) => '';
-
-  @override
-  List<Insight> evaluate(InsightContext context) {
-    if (context.daysElapsed > 1) return [];
-    if (context.monthExpenses.isEmpty) return [];
-    return [
-      Insight(
-        ruleKey: key,
-        severity: InsightSeverity.info,
-        title: 'New month started',
-        message: 'A fresh month — a fresh start. Set a budget if you haven\'t yet, and stay mindful of your spending.',
-        triggeredAt: DateTime.now(),
-      ),
-    ];
-  }
-}
-
-class NoSpendRule extends InsightRule {
-  @override
-  String get key => 'NO_SPEND_DAY';
-
-  @override
-  String get dedupeWindow => 'once_per_day';
-
-  @override
-  Duration? get expiresIn => const Duration(hours: 24);
-
-  @override
-  String getDataSignature(InsightContext context) => '';
-
-  @override
-  List<Insight> evaluate(InsightContext context) {
-    if (context.daysElapsed < 3) return [];
-    final today = DateTime(context.now.year, context.now.month, context.now.day);
-    final todaySpend = context.monthExpenses
-        .where((e) => DateTime(e.expenseDate.year, e.expenseDate.month, e.expenseDate.day) == today)
-        .fold<int>(0, (s, e) => s + e.amountSantim);
-    if (todaySpend > 0) return [];
-    return [
-      Insight(
-        ruleKey: key,
-        severity: InsightSeverity.info,
-        title: 'No spending today 🎉',
-        message: 'You haven\'t logged any expenses today. Great discipline!',
         triggeredAt: DateTime.now(),
       ),
     ];

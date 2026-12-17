@@ -44,6 +44,11 @@ class InsightsNotifier extends StateNotifier<AsyncValue<List<Insight>>> {
     await load();
   }
 
+  Future<void> removeByRuleKey(String ruleKey) async {
+    final deleted = await _repo.deleteByRuleKey(ruleKey);
+    if (deleted > 0) await load();
+  }
+
   Future<void> clearAll() async {
     await _repo.clearAll();
     await load();
@@ -51,6 +56,6 @@ class InsightsNotifier extends StateNotifier<AsyncValue<List<Insight>>> {
 }
 
 final insightsProvider =
-StateNotifierProvider<InsightsNotifier, AsyncValue<List<Insight>>>((ref) {
+    StateNotifierProvider<InsightsNotifier, AsyncValue<List<Insight>>>((ref) {
   return InsightsNotifier(ref.watch(insightRepositoryProvider));
 });

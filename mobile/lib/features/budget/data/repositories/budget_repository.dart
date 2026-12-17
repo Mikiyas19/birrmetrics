@@ -21,49 +21,84 @@ class BudgetRepository {
   }
 
   /// Inserts or updates the budget for the current month.
-  Future<void> setCurrentBudget(int amountSantim) async {
+  Future<Budget> setCurrentBudget(int amountSantim) async {
+    if (amountSantim <= 0) {
+      throw ArgumentError.value(
+        amountSantim,
+        'amountSantim',
+        'Budget amount must be positive',
+      );
+    }
+
+    return _saveCurrentBudget(amountSantim);
+  }
+
+  /// Applies a budget received from sync. Zero represents a cleared budget.
+  Future<Budget> syncCurrentBudget(int amountSantim) async {
+    if (amountSantim < 0) {
+      throw ArgumentError.value(
+        amountSantim,
+        'amountSantim',
+        'Budget amount cannot be negative',
+      );
+    }
+
+    return _saveCurrentBudget(amountSantim);
+  }
+
+  Future<Budget> _saveCurrentBudget(int amountSantim) async {
     final db = await _db;
     final period = Budget.currentPeriod();
     final now = DateTime.now().toIso8601String();
 
-    // Check if one already exists
-    final existing = await db.query(
-      'budgets',
-      where: 'user_id = ? AND period = ?',
-      whereArgs: [1, period],
-      limit: 1,
-    );
-
-    if (existing.isEmpty) {
-      await db.insert('budgets', {
-        'user_id': 1,
-        'period': period,
-        'amount_santim': amountSantim,
-        'created_at': now,
-        'updated_at': now,
-      });
-    } else {
-      await db.update(
+    return db.transaction((transaction) async {
+      final existing = await transaction.query(
         'budgets',
-        {
-          'amount_santim': amountSantim,
-          'updated_at': now,
-        },
         where: 'user_id = ? AND period = ?',
         whereArgs: [1, period],
+        limit: 1,
       );
-    }
+      if (existing.isEmpty) {
+        await transaction.insert('budgets', {
+          'user_id': 1,
+          'period': period,
+          'amount_santim': amountSantim,
+          'created_at': now,
+          'updated_at': now,
+        });
+      } else {
+        await transaction.update(
+          'budgets',
+          {'amount_santim': amountSantim, 'updated_at': now},
+          where: 'user_id = ? AND period = ?',
+          whereArgs: [1, period],
+        );
+      }
+
+      final saved = await transaction.query(
+        'budgets',
+        where: 'user_id = ? AND period = ?',
+        whereArgs: [1, period],
+        limit: 1,
+      );
+      if (saved.isEmpty) {
+        throw StateError('Budget was not found after saving.');
+      }
+
+      final budget = _fromMap(saved.first);
+      if (budget.amountSantim != amountSantim) {
+        throw StateError(
+          'Saved budget amount does not match the requested amount.',
+        );
+      }
+      return budget;
+    });
   }
 
   /// Clears the budget for the current month.
   Future<void> clearCurrentBudget() async {
-    final db = await _db;
-    final period = Budget.currentPeriod();
-    await db.delete(
-      'budgets',
-      where: 'user_id = ? AND period = ?',
-      whereArgs: [1, period],
-    );
+    // Keep a zero row so the cleared budget is pushed during the next sync.
+    await syncCurrentBudget(0);
   }
 
   Budget _fromMap(Map<String, dynamic> map) {

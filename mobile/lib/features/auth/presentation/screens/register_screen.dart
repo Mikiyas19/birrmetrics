@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:birrmetrics/core/theme/app_spacing.dart';
 import 'package:birrmetrics/features/auth/presentation/providers/auth_provider.dart';
+import 'package:birrmetrics/routing/app_routes.dart';
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -47,7 +48,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     setState(() => _isLoading = true);
 
     try {
-      await ref.read(authStateProvider.notifier).register(name, email, password);
+      await ref
+          .read(authStateProvider.notifier)
+          .register(name, email, password);
+      if (mounted) {
+        context.go(AppRoutes.verifyEmail, extra: email);
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -80,11 +86,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: AppSpacing.xl),
-              Text('Create an Account', 
-                  style: Theme.of(context).textTheme.headlineMedium, 
+              Text('Create an Account',
+                  style: Theme.of(context).textTheme.headlineMedium,
                   textAlign: TextAlign.center),
               const SizedBox(height: AppSpacing.xl),
-
               TextField(
                 controller: _nameController,
                 textCapitalization: TextCapitalization.words,
@@ -94,7 +99,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-
               TextField(
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
@@ -104,7 +108,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-
               TextField(
                 controller: _passwordController,
                 obscureText: true,
@@ -114,10 +117,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.xl),
-
               FilledButton(
                 onPressed: _isLoading ? null : _submit,
-                child: _isLoading 
+                child: _isLoading
                     ? const CircularProgressIndicator(color: Colors.white)
                     : const Text('Sign Up'),
               ),

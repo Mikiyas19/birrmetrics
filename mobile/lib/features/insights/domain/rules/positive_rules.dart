@@ -3,34 +3,6 @@ import 'package:birrmetrics/features/insights/domain/entities/insight.dart';
 import 'package:birrmetrics/features/insights/domain/rules/insight_context.dart';
 import 'package:birrmetrics/features/insights/domain/rules/insight_rule.dart';
 
-class FirstExpenseRule extends InsightRule {
-  @override
-  String get key => 'FIRST_EXPENSE';
-
-  @override
-  String get dedupeWindow => 'always';
-
-  @override
-  Duration? get expiresIn => const Duration(days: 1);
-
-  @override
-  String getDataSignature(InsightContext context) => '';
-
-  @override
-  List<Insight> evaluate(InsightContext context) {
-    if (context.monthExpenses.length != 1) return [];
-    return [
-      Insight(
-        ruleKey: key,
-        severity: InsightSeverity.info,
-        title: 'Welcome to BirrMetrics! 👋',
-        message: 'You just logged your first expense. Track consistently and insights will appear here.',
-        triggeredAt: DateTime.now(),
-      ),
-    ];
-  }
-}
-
 class SpendStreakRule extends InsightRule {
   @override
   String get key => 'SPEND_STREAK';
@@ -39,22 +11,16 @@ class SpendStreakRule extends InsightRule {
   String get dedupeWindow => 'once_per_week';
 
   @override
-  String getDataSignature(InsightContext context) => '';
+  Duration? get expiresIn => const Duration(days: 1);
+
+  @override
+  String getDataSignature(InsightContext context) =>
+      '${_noSpendStreak(context)}';
 
   @override
   List<Insight> evaluate(InsightContext context) {
-    if (context.monthExpenses.isEmpty) return [];
-    final daysWithSpend = <DateTime>{};
-    for (final e in context.monthExpenses) {
-      daysWithSpend.add(DateTime(e.expenseDate.year, e.expenseDate.month, e.expenseDate.day));
-    }
-    int streak = 0;
-    for (int i = 0; i < 30; i++) {
-      final d = DateTime(context.now.year, context.now.month, context.now.day)
-          .subtract(Duration(days: i));
-      if (daysWithSpend.contains(d)) break;
-      streak++;
-    }
+    if (context.last30DaysExpenses.isEmpty) return [];
+    final streak = _noSpendStreak(context);
     if (streak < 3) return [];
     return [
       Insight(
@@ -73,6 +39,12 @@ class SavingsOpportunityRule extends InsightRule {
   String get key => 'SAVINGS_OPPORTUNITY';
 
   @override
+  String? get displayGroup => 'spending_mix';
+
+  @override
+  int get displayPriority => 15;
+
+  @override
   String get dedupeWindow => 'once_per_month';
 
   @override
@@ -81,7 +53,11 @@ class SavingsOpportunityRule extends InsightRule {
   // Signature includes total spent so it re-fires when spending grows
   @override
   String getDataSignature(InsightContext context) {
-    return '${context.totalSpentThisMonth}';
+    final categorySpending = context.spendByCategory.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    return categorySpending
+        .map((entry) => '${entry.key}:${entry.value}')
+        .join(',');
   }
 
   @override
@@ -106,4 +82,25 @@ class SavingsOpportunityRule extends InsightRule {
       ),
     ];
   }
+}
+
+int _noSpendStreak(InsightContext context) {
+  final daysWithSpend = context.last30DaysExpenses
+      .map((expense) => DateTime(
+            expense.expenseDate.year,
+            expense.expenseDate.month,
+            expense.expenseDate.day,
+          ))
+      .toSet();
+  var streak = 0;
+  for (var daysAgo = 0; daysAgo < 30; daysAgo++) {
+    final day = DateTime(
+      context.now.year,
+      context.now.month,
+      context.now.day - daysAgo,
+    );
+    if (daysWithSpend.contains(day)) break;
+    streak++;
+  }
+  return streak;
 }

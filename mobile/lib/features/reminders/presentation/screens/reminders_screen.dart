@@ -48,7 +48,10 @@ class RemindersScreen extends ConsumerWidget {
               final r = reminders[index];
               return Card(
                 child: ListTile(
-                  leading: const Icon(Icons.notifications, color: AppColors.accent),
+                  leading: Icon(
+                    Icons.notifications,
+                    color: AppColors.accentFor(context),
+                  ),
                   title: Text(r.title),
                   subtitle: Text(
                     '${DateFormat.yMMMd().add_jm().format(r.nextTriggerAt)} • ${r.recurrence}',
@@ -56,8 +59,13 @@ class RemindersScreen extends ConsumerWidget {
                   // NEW: Tap to edit
                   onTap: () => _openEditSheet(context, r),
                   trailing: IconButton(
-                    icon: const Icon(Icons.delete, color: AppColors.danger),
-                    onPressed: () => ref.read(remindersProvider.notifier).deleteReminder(r.id!),
+                    icon: Icon(
+                      Icons.delete,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    onPressed: () => ref
+                        .read(remindersProvider.notifier)
+                        .deleteReminder(r.id!),
                   ),
                 ),
               );

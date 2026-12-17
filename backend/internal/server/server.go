@@ -49,6 +49,10 @@ func New(cfg *config.Config, userSvc *service.UserService, db *pgxpool.Pool) *ch
 		r.Route("/auth", func(r chi.Router) {
 			r.Post("/register", authHandler.Register)
 			r.Post("/login", authHandler.Login)
+			r.Post("/email/verify", authHandler.VerifyEmail)
+			r.Post("/email/resend", authHandler.ResendVerification)
+			r.Post("/password/forgot", authHandler.StartPasswordReset)
+			r.Post("/password/reset", authHandler.CompletePasswordReset)
 		})
 
 		// Protected routes (require JWT)
@@ -57,6 +61,10 @@ func New(cfg *config.Config, userSvc *service.UserService, db *pgxpool.Pool) *ch
 
 			// Auth verification
 			r.Get("/auth/me", authHandler.Me)
+			r.Post("/auth/account/delete/request", authHandler.StartAccountDeletion)
+			r.Delete("/auth/me", authHandler.DeleteMe)
+			r.Post("/auth/password/change/request", authHandler.StartPasswordChange)
+			r.Post("/auth/password/change", authHandler.CompletePasswordChange)
 
 			// Sync endpoints
 			r.Post("/sync/batch", syncHandler.Push)

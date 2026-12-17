@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
@@ -8,7 +9,8 @@ class NotificationService {
   factory NotificationService() => _instance;
   NotificationService._internal();
 
-  final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
+  final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
   bool _initialized = false;
 
   Future<void> init() async {
@@ -16,11 +18,12 @@ class NotificationService {
 
     tz.initializeTimeZones();
 
-    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidSettings =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
     const iosSettings = DarwinInitializationSettings(
-      requestAlertPermission: true,
-      requestBadgePermission: true,
-      requestSoundPermission: true,
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
     );
 
     const initSettings = InitializationSettings(
@@ -38,9 +41,6 @@ class NotificationService {
     final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     if (androidPlugin != null) {
-      await androidPlugin.requestNotificationsPermission();
-      await androidPlugin.requestExactAlarmsPermission();
-
       // Create the channel explicitly with sound enabled
       const channel = AndroidNotificationChannel(
         'birrmetrics_reminders',
@@ -65,9 +65,52 @@ class NotificationService {
   }) async {
     if (!_initialized) await init();
 
-    final when = scheduledAt.isBefore(DateTime.now())
-        ? DateTime.now().add(const Duration(seconds: 5))
-        : scheduledAt;
+    if (!scheduledAt.isAfter(DateTime.now())) {
+      throw const ReminderNotificationException(
+        'Choose a reminder time in the future.',
+      );
+    }
+
+    final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (androidPlugin != null) {
+      final notificationsAllowed =
+          await androidPlugin.requestNotificationsPermission();
+      if (notificationsAllowed == false) {
+        throw const ReminderNotificationException(
+          'Allow notifications in system settings to receive reminders.',
+        );
+      }
+
+      final exactAlarmsAllowed =
+          await androidPlugin.requestExactAlarmsPermission();
+      if (exactAlarmsAllowed == false) {
+        throw const ReminderNotificationException(
+          'Allow exact alarms in system settings to receive reminders on time.',
+        );
+      }
+    }
+
+    final iosPlugin = _plugin.resolvePlatformSpecificImplementation<
+        IOSFlutterLocalNotificationsPlugin>();
+    if (iosPlugin != null) {
+      final notificationsAllowed = await iosPlugin.requestPermissions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+      if (notificationsAllowed == false) {
+        throw const ReminderNotificationException(
+          'Allow notifications in system settings to receive reminders.',
+        );
+      }
+    }
+
+    if (!scheduledAt.isAfter(DateTime.now())) {
+      throw const ReminderNotificationException(
+        'The reminder time passed while requesting permission. Choose a later time.',
+      );
+    }
 
     const androidDetails = AndroidNotificationDetails(
       'birrmetrics_reminders',
@@ -96,16 +139,23 @@ class NotificationService {
         id,
         title,
         body ?? '',
-        tz.TZDateTime.from(when, tz.local),
+        tz.TZDateTime.from(scheduledAt, tz.local),
         details,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
         matchDateTimeComponents: _recurrenceToMatch(recurrence),
       );
-      debugPrint('Scheduled notification $id for $when ($recurrence)');
-    } catch (e) {
-      debugPrint('Failed to schedule notification: $e');
+    } on PlatformException catch (error, stackTrace) {
+      debugPrint('Failed to schedule notification $id: $error');
+      Error.throwWithStackTrace(
+        const ReminderNotificationException(
+          'The alert could not be scheduled. Check notification and alarm permissions, then try again.',
+        ),
+        stackTrace,
+      );
     }
+    debugPrint('Scheduled notification $id for $scheduledAt ($recurrence)');
   }
 
   DateTimeComponents? _recurrenceToMatch(String recurrence) {
@@ -128,4 +178,13 @@ class NotificationService {
   Future<void> cancelAll() async {
     await _plugin.cancelAll();
   }
+}
+
+class ReminderNotificationException implements Exception {
+  final String message;
+
+  const ReminderNotificationException(this.message);
+
+  @override
+  String toString() => message;
 }

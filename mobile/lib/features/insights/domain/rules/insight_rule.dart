@@ -4,6 +4,9 @@ import 'package:birrmetrics/features/insights/domain/rules/insight_context.dart'
 abstract class InsightRule {
   String get key;
 
+  String? get displayGroup => null;
+  int get displayPriority => 0;
+
   /// 'once_per_day' | 'once_per_week' | 'once_per_month' | 'always'
   String get dedupeWindow => 'once_per_day';
 

@@ -16,12 +16,15 @@ class SetBudgetSheet extends ConsumerStatefulWidget {
 
 class _SetBudgetSheetState extends ConsumerState<SetBudgetSheet> {
   final _controller = TextEditingController();
+  bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
-    if (widget.existingAmountSantim != null && widget.existingAmountSantim! > 0) {
-      _controller.text = (widget.existingAmountSantim! / 100).toStringAsFixed(2);
+    if (widget.existingAmountSantim != null &&
+        widget.existingAmountSantim! > 0) {
+      _controller.text =
+          (widget.existingAmountSantim! / 100).toStringAsFixed(2);
     }
   }
 
@@ -31,17 +34,31 @@ class _SetBudgetSheetState extends ConsumerState<SetBudgetSheet> {
     super.dispose();
   }
 
-  void _submit() async {
+  Future<void> _submit() async {
+    if (_isSaving) return;
     final amount = double.tryParse(_controller.text);
-    if (amount == null || amount <= 0) {
+    if (amount == null || !amount.isFinite || amount <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please enter a valid amount')),
       );
       return;
     }
 
-    await ref.read(budgetProvider.notifier).setBudget(MoneyFormatter.toSantim(amount));
-    if (mounted) Navigator.pop(context);
+    setState(() => _isSaving = true);
+    try {
+      await ref
+          .read(budgetProvider.notifier)
+          .setBudget(MoneyFormatter.toSantim(amount));
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save budget: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
   }
 
   void _clear() async {
@@ -49,7 +66,8 @@ class _SetBudgetSheetState extends ConsumerState<SetBudgetSheet> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Remove Budget?'),
-        content: const Text('This will remove your budget for the current month.'),
+        content:
+            const Text('This will remove your budget for the current month.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -57,7 +75,11 @@ class _SetBudgetSheetState extends ConsumerState<SetBudgetSheet> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            style: FilledButton.styleFrom(
+              backgroundColor:
+                  Theme.of(dialogContext).colorScheme.surfaceContainerHighest,
+              foregroundColor: Theme.of(dialogContext).colorScheme.error,
+            ),
             child: const Text('Remove'),
           ),
         ],
@@ -72,7 +94,8 @@ class _SetBudgetSheetState extends ConsumerState<SetBudgetSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final hasExisting = widget.existingAmountSantim != null && widget.existingAmountSantim! > 0;
+    final hasExisting =
+        widget.existingAmountSantim != null && widget.existingAmountSantim! > 0;
 
     return SingleChildScrollView(
       padding: EdgeInsets.only(
@@ -94,39 +117,45 @@ class _SetBudgetSheetState extends ConsumerState<SetBudgetSheet> {
           Text(
             'How much do you want to spend this month?',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AppColors.textMuted,
-            ),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.xl),
-
           TextField(
             controller: _controller,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             autofocus: true,
             style: Theme.of(context).textTheme.displayMedium?.copyWith(
-              color: AppColors.accent,
-            ),
-            decoration: const InputDecoration(
+                  color: AppColors.accentFor(context),
+                ),
+            decoration: InputDecoration(
               hintText: '0.00',
               prefixText: 'ETB ',
-              prefixStyle: TextStyle(color: AppColors.textMuted, fontSize: 24),
+              prefixStyle: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontSize: 24,
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.xl),
-
           FilledButton(
-            onPressed: _submit,
-            child: Text(hasExisting ? 'Update Budget' : 'Set Budget'),
+            onPressed: _isSaving ? null : _submit,
+            child: _isSaving
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(hasExisting ? 'Update Budget' : 'Set Budget'),
           ),
-
           if (hasExisting) ...[
             const SizedBox(height: AppSpacing.md),
             TextButton(
               onPressed: _clear,
-              child: const Text(
+              child: Text(
                 'Remove Budget',
-                style: TextStyle(color: AppColors.danger),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
           ],

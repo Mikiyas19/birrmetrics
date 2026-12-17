@@ -1,7 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 abstract final class SeedData {
-  static Future<void> insertDefaultData(Database db) async {
+  static Future<void> insertDefaultData(DatabaseExecutor db) async {
     // 1. Create a default local user (ID 1) so Foreign Keys don't fail
     await db.insert('users', {
       'id': 1,

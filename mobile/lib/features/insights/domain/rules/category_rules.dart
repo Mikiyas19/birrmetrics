@@ -8,11 +8,19 @@ class TopCategoryRule extends InsightRule {
   String get key => 'TOP_CATEGORY_OVER_40';
 
   @override
+  String? get displayGroup => 'spending_mix';
+
+  @override
+  int get displayPriority => 10;
+
+  @override
   String get dedupeWindow => 'once_per_week';
 
   @override
   String getDataSignature(InsightContext context) {
-    return '${context.totalSpentThisMonth}-${context.spendByCategory.values.fold(0, (a, b) => a + b)}';
+    final amounts = context.spendByCategory.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    return amounts.map((entry) => '${entry.key}:${entry.value}').join(',');
   }
 
   @override
@@ -27,6 +35,7 @@ class TopCategoryRule extends InsightRule {
     final pct = (top.value / context.totalSpentThisMonth) * 100;
     if (pct < 40) return [];
     final catName = context.categoryNames[top.key] ?? 'Unknown';
+    if (catName.toLowerCase() == 'other') return [];
     return [
       Insight(
         ruleKey: key,
@@ -83,35 +92,15 @@ class CategorySpikeRule extends InsightRule {
   }
 }
 
-class NewCategoryRule extends InsightRule {
-  @override
-  String get key => 'NEW_CATEGORY_USED';
-
-  @override
-  String get dedupeWindow => 'once_per_day';
-
-  @override
-  String getDataSignature(InsightContext context) => '';
-
-  @override
-  List<Insight> evaluate(InsightContext context) {
-    if (context.monthExpenses.length != 1) return [];
-    final catName = context.categoryNames[context.monthExpenses.first.categoryId] ?? 'Unknown';
-    return [
-      Insight(
-        ruleKey: key,
-        severity: InsightSeverity.info,
-        title: 'First $catName expense',
-        message: 'You just logged your first $catName expense. Categories help you see where money goes.',
-        triggeredAt: DateTime.now(),
-      ),
-    ];
-  }
-}
-
 class HeavyUncategorizedRule extends InsightRule {
   @override
   String get key => 'UNCATEGORIZED_HEAVY';
+
+  @override
+  String? get displayGroup => 'spending_mix';
+
+  @override
+  int get displayPriority => 20;
 
   @override
   String get dedupeWindow => 'once_per_week';

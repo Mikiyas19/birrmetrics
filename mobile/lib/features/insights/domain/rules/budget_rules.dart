@@ -8,6 +8,12 @@ class BudgetNotSetRule extends InsightRule {
   String get key => 'BUDGET_NOT_SET';
 
   @override
+  String? get displayGroup => 'budget_status';
+
+  @override
+  int get displayPriority => 10;
+
+  @override
   String get dedupeWindow => 'once_per_week';
 
   @override
@@ -21,7 +27,8 @@ class BudgetNotSetRule extends InsightRule {
         ruleKey: key,
         severity: InsightSeverity.info,
         title: 'Set a monthly budget',
-        message: 'You\'ve spent ${MoneyFormatter.formatSantim(context.totalSpentThisMonth)} this month '
+        message:
+            'You\'ve spent ${MoneyFormatter.formatSantim(context.totalSpentThisMonth)} this month '
             'but haven\'t set a budget. Setting one helps you stay on track.',
         triggeredAt: DateTime.now(),
       ),
@@ -32,6 +39,12 @@ class BudgetNotSetRule extends InsightRule {
 class Budget50PctRule extends InsightRule {
   @override
   String get key => 'BUDGET_50_PCT';
+
+  @override
+  String? get displayGroup => 'budget_status';
+
+  @override
+  int get displayPriority => 40;
 
   @override
   String get dedupeWindow => 'once_per_month';
@@ -49,7 +62,8 @@ class Budget50PctRule extends InsightRule {
         ruleKey: key,
         severity: InsightSeverity.info,
         title: 'Halfway through your budget',
-        message: 'You\'ve used ${pct.toStringAsFixed(0)}% of your monthly budget. '
+        message:
+            'You\'ve used ${pct.toStringAsFixed(0)}% of your monthly budget. '
             'You have ${MoneyFormatter.formatSantim(context.monthlyBudgetSantim - context.totalSpentThisMonth)} left.',
         triggeredAt: DateTime.now(),
       ),
@@ -60,6 +74,12 @@ class Budget50PctRule extends InsightRule {
 class Budget80PctRule extends InsightRule {
   @override
   String get key => 'BUDGET_80_PCT';
+
+  @override
+  String? get displayGroup => 'budget_status';
+
+  @override
+  int get displayPriority => 70;
 
   @override
   String get dedupeWindow => 'once_per_day';
@@ -77,7 +97,8 @@ class Budget80PctRule extends InsightRule {
         ruleKey: key,
         severity: InsightSeverity.warning,
         title: 'Careful — 80% of budget used',
-        message: 'You\'ve used ${pct.toStringAsFixed(0)}% of your monthly budget. '
+        message:
+            'You\'ve used ${pct.toStringAsFixed(0)}% of your monthly budget. '
             'Only ${MoneyFormatter.formatSantim(context.monthlyBudgetSantim - context.totalSpentThisMonth)} left for ${context.daysInMonth - context.daysElapsed} days.',
         triggeredAt: DateTime.now(),
       ),
@@ -90,6 +111,12 @@ class BudgetExceededRule extends InsightRule {
   String get key => 'BUDGET_100_PCT';
 
   @override
+  String? get displayGroup => 'budget_status';
+
+  @override
+  int get displayPriority => 100;
+
+  @override
   String get dedupeWindow => 'once_per_day';
 
   @override
@@ -98,15 +125,15 @@ class BudgetExceededRule extends InsightRule {
   @override
   List<Insight> evaluate(InsightContext context) {
     if (!context.hasBudget) return [];
-    final pct = context.budgetUsedPercent;
-    if (pct < 100) return [];
+    if (context.totalSpentThisMonth <= context.monthlyBudgetSantim) return [];
     final overBy = context.totalSpentThisMonth - context.monthlyBudgetSantim;
     return [
       Insight(
         ruleKey: key,
         severity: InsightSeverity.critical,
         title: 'Budget exceeded',
-        message: 'You\'ve gone ${MoneyFormatter.formatSantim(overBy)} over your monthly budget. '
+        message:
+            'You\'ve gone ${MoneyFormatter.formatSantim(overBy)} over your monthly budget. '
             'Consider pausing non-essential spending.',
         triggeredAt: DateTime.now(),
       ),
@@ -117,6 +144,12 @@ class BudgetExceededRule extends InsightRule {
 class BudgetProjectionRule extends InsightRule {
   @override
   String get key => 'BUDGET_PROJECTED_OVERRUN';
+
+  @override
+  String? get displayGroup => 'budget_status';
+
+  @override
+  int get displayPriority => 90;
 
   @override
   String get dedupeWindow => 'once_per_week';
@@ -140,7 +173,8 @@ class BudgetProjectionRule extends InsightRule {
         ruleKey: key,
         severity: InsightSeverity.warning,
         title: 'On track to overspend',
-        message: 'At your current pace, you\'ll spend ${MoneyFormatter.formatSantim(projected)} '
+        message:
+            'At your current pace, you\'ll spend ${MoneyFormatter.formatSantim(projected)} '
             'this month — ${MoneyFormatter.formatSantim(overBy)} over budget.',
         triggeredAt: DateTime.now(),
       ),
@@ -151,6 +185,12 @@ class BudgetProjectionRule extends InsightRule {
 class BudgetOnTrackRule extends InsightRule {
   @override
   String get key => 'BUDGET_ON_TRACK';
+
+  @override
+  String? get displayGroup => 'budget_status';
+
+  @override
+  int get displayPriority => 20;
 
   @override
   String get dedupeWindow => 'once_per_week';
@@ -170,7 +210,8 @@ class BudgetOnTrackRule extends InsightRule {
         ruleKey: key,
         severity: InsightSeverity.info,
         title: 'On track 🎉',
-        message: 'You\'re projected to end the month with ${MoneyFormatter.formatSantim(saving)} under budget. Keep it up!',
+        message:
+            'You\'re projected to end the month with ${MoneyFormatter.formatSantim(saving)} under budget. Keep it up!',
         triggeredAt: DateTime.now(),
       ),
     ];

@@ -7,6 +7,7 @@ import (
 
 	"github.com/birrmetrics/birrmetrics-api/internal/config"
 	"github.com/birrmetrics/birrmetrics-api/internal/database"
+	"github.com/birrmetrics/birrmetrics-api/internal/email"
 	"github.com/birrmetrics/birrmetrics-api/internal/server"
 	"github.com/birrmetrics/birrmetrics-api/internal/users/repo"
 	"github.com/birrmetrics/birrmetrics-api/internal/users/service"
@@ -24,7 +25,15 @@ func main() {
 
 	// 3. Initialize Repositories & Services
 	userRepo := repo.NewUserRepo(pool)
-	userSvc := service.NewUserService(userRepo)
+	mailer := email.NewSMTPMailer(
+		cfg.SMTPHost,
+		cfg.SMTPPort,
+		cfg.SMTPUsername,
+		cfg.SMTPPassword,
+		cfg.SMTPFrom,
+		cfg.SMTPFromName,
+	)
+	userSvc := service.NewUserService(userRepo, mailer, cfg.EmailCodeSecret)
 
 	// 4. Setup Router
 	router := server.New(cfg, userSvc, pool)

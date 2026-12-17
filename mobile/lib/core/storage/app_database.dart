@@ -18,7 +18,7 @@ class AppDatabase {
 
     return await openDatabase(
       path,
-      version: 3,
+      version: 4,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -61,6 +61,8 @@ class AppDatabase {
     await db.execute('''
       CREATE TABLE expenses (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sync_id TEXT,
+        legacy_server_id INTEGER,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         category_id INTEGER NOT NULL REFERENCES categories(id),
         amount_santim INTEGER NOT NULL CHECK (amount_santim > 0),
@@ -76,10 +78,15 @@ class AppDatabase {
     ''');
     await db.execute('CREATE INDEX idx_exp_user_date ON expenses(user_id, expense_date DESC)');
     await db.execute('CREATE INDEX idx_exp_user_cat ON expenses(user_id, category_id)');
+    await db.execute(
+      'CREATE UNIQUE INDEX idx_expenses_sync_id ON expenses(sync_id) WHERE sync_id IS NOT NULL',
+    );
 
     await db.execute('''
       CREATE TABLE debts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sync_id TEXT,
+        legacy_server_id INTEGER,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         counterparty TEXT NOT NULL,
         counterparty_phone TEXT,
@@ -97,6 +104,9 @@ class AppDatabase {
       )
     ''');
     await db.execute('CREATE INDEX idx_debt_user_status ON debts(user_id, status)');
+    await db.execute(
+      'CREATE UNIQUE INDEX idx_debts_sync_id ON debts(sync_id) WHERE sync_id IS NOT NULL',
+    );
 
     await db.execute('''
       CREATE TABLE repayments (
@@ -192,19 +202,51 @@ class AppDatabase {
       await db.execute('CREATE INDEX idx_repayment_debt ON repayments(debt_id)');
       debugPrint('Added repayments table.');
     }
+    if (oldVersion < 4) {
+      await db.execute('ALTER TABLE expenses ADD COLUMN sync_id TEXT');
+      await db.execute(
+        'ALTER TABLE expenses ADD COLUMN legacy_server_id INTEGER',
+      );
+      await db.execute('ALTER TABLE debts ADD COLUMN sync_id TEXT');
+      await db.execute('ALTER TABLE debts ADD COLUMN legacy_server_id INTEGER');
+
+      await db.execute(
+        'UPDATE expenses SET legacy_server_id = id WHERE is_synced = 1',
+      );
+      await db.execute(
+        "UPDATE expenses SET is_synced = 0, sync_status = 'pending'",
+      );
+      await db.execute(
+        'UPDATE debts SET legacy_server_id = id WHERE is_synced = 1',
+      );
+      await db.execute(
+        "UPDATE debts SET is_synced = 0, sync_status = 'pending'",
+      );
+      await db.execute(
+        'CREATE UNIQUE INDEX idx_expenses_sync_id ON expenses(sync_id) WHERE sync_id IS NOT NULL',
+      );
+      await db.execute(
+        'CREATE UNIQUE INDEX idx_debts_sync_id ON debts(sync_id) WHERE sync_id IS NOT NULL',
+      );
+    }
   }
 
-  // NEW: Wipes all user data on logout
   static Future<void> wipeAllData() async {
     final db = await instance;
-    await db.delete('expenses');
-    await db.delete('debts');
-    await db.delete('repayments');
-    await db.delete('reminders');
-    await db.delete('budgets');
-    await db.delete('insights');
-    await db.delete('sync_logs');
-    await db.delete('categories', where: 'is_system = 0'); // Keep defaults
-    debugPrint('🗑️ All local data wiped.');
+
+    await db.transaction((transaction) async {
+      await transaction.delete('reminders');
+      await transaction.delete('repayments');
+      await transaction.delete('expenses');
+      await transaction.delete('debts');
+      await transaction.delete('budgets');
+      await transaction.delete('insights');
+      await transaction.delete('sync_logs');
+      await transaction.delete('categories', where: 'is_system = 0');
+      await transaction.delete('users');
+      await SeedData.insertDefaultData(transaction);
+    });
+
+    debugPrint('All local account data wiped; default categories retained.');
   }
 }

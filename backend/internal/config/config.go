@@ -15,6 +15,13 @@ type Config struct {
 	JWTAccessTTL       string
 	JWTRefreshTTL      string
 	CORSAllowedOrigins string
+	EmailCodeSecret    string
+	SMTPHost           string
+	SMTPPort           string
+	SMTPUsername       string
+	SMTPPassword       string
+	SMTPFrom           string
+	SMTPFromName       string
 }
 
 func LoadConfig() *Config {
@@ -25,6 +32,7 @@ func LoadConfig() *Config {
 		}
 	}
 
+	smtpUsername := getEnv("SMTP_USERNAME", "")
 	return &Config{
 		Port:               getEnv("APP_PORT", "8080"),
 		DBUrl:              getEnv("DB_URL", ""),
@@ -33,6 +41,13 @@ func LoadConfig() *Config {
 		JWTAccessTTL:       getEnv("JWT_ACCESS_TTL", "15m"),
 		JWTRefreshTTL:      getEnv("JWT_REFRESH_TTL", "720h"),
 		CORSAllowedOrigins: getEnv("CORS_ALLOWED_ORIGINS", "*"),
+		EmailCodeSecret:    getEnv("EMAIL_CODE_SECRET", ""),
+		SMTPHost:           getEnv("SMTP_HOST", ""),
+		SMTPPort:           getEnv("SMTP_PORT", "587"),
+		SMTPUsername:       smtpUsername,
+		SMTPPassword:       getEnv("SMTP_PASSWORD", ""),
+		SMTPFrom:           getEnv("SMTP_FROM", smtpUsername),
+		SMTPFromName:       getEnv("SMTP_FROM_NAME", "BirrMetrics"),
 	}
 }
 
