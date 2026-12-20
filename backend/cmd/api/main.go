@@ -25,14 +25,24 @@ func main() {
 
 	// 3. Initialize Repositories & Services
 	userRepo := repo.NewUserRepo(pool)
-	mailer := email.NewSMTPMailer(
-		cfg.SMTPHost,
-		cfg.SMTPPort,
-		cfg.SMTPUsername,
-		cfg.SMTPPassword,
-		cfg.SMTPFrom,
-		cfg.SMTPFromName,
-	)
+	var mailer email.Sender
+	if cfg.MailjetAPIKey != "" || cfg.MailjetAPISecret != "" {
+		mailer = email.NewMailjetMailer(
+			cfg.MailjetAPIKey,
+			cfg.MailjetAPISecret,
+			cfg.EmailFrom,
+			cfg.EmailFromName,
+		)
+	} else {
+		mailer = email.NewSMTPMailer(
+			cfg.SMTPHost,
+			cfg.SMTPPort,
+			cfg.SMTPUsername,
+			cfg.SMTPPassword,
+			cfg.SMTPFrom,
+			cfg.SMTPFromName,
+		)
+	}
 	userSvc := service.NewUserService(userRepo, mailer, cfg.EmailCodeSecret)
 
 	// 4. Setup Router

@@ -7,11 +7,21 @@ class EmailNotVerifiedException implements Exception {
 }
 
 class AuthService {
+  static const _defaultTimeout = Duration(seconds: 60);
+  static final _requestTimeout = _configuredTimeout();
+
   final Dio _dio = Dio(BaseOptions(
     baseUrl: dotenv.env['API_BASE_URL'] ?? 'http://10.0.2.2:8080/api/v1',
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 10),
+    connectTimeout: _requestTimeout,
+    receiveTimeout: _requestTimeout,
   ));
+
+  static Duration _configuredTimeout() {
+    final timeoutMs = int.tryParse(dotenv.env['API_TIMEOUT_MS'] ?? '');
+    return timeoutMs != null && timeoutMs > 0
+        ? Duration(milliseconds: timeoutMs)
+        : _defaultTimeout;
+  }
 
   Future<void> register({
     required String email,

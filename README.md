@@ -88,7 +88,7 @@ The API listens on port `8080` by default. Configure `APP_PORT` to change it.
 
 ### Email verification and password recovery
 
-Email delivery requires SMTP configuration. For Gmail, use a dedicated account with 2-Step Verification and an App Password. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_FROM` in `backend/.env`; set `EMAIL_CODE_SECRET` to a separate random value of at least 32 characters. Do not reuse either JWT secret or commit these values. See [`backend/.env.example`](backend/.env.example) for all available settings.
+For Render Free, use Mailjet's HTTPS Send API because Render blocks outbound SMTP on port 587 for Free web services. Create Mailjet API credentials, validate the sender address in Mailjet, and set `MAILJET_API_KEY`, `MAILJET_API_SECRET`, `EMAIL_FROM`, and `EMAIL_FROM_NAME` in the Render service's environment settings. The credentials are sent to Mailjet only over HTTPS. Set `EMAIL_CODE_SECRET` to a separate random value of at least 32 characters; do not reuse either JWT secret or commit these values. Mailjet's free plan currently lists 6,000 emails per month with a 200-per-day cap; check [Mailjet pricing](https://www.mailjet.com/pricing/) for current limits. SMTP remains available as a fallback for local development or hosts that permit SMTP egress. See [`backend/.env.example`](backend/.env.example) for all available settings.
 
 ## Development and tests
 
