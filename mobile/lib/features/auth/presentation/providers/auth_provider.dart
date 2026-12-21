@@ -36,7 +36,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<bool>> {
     state = const AsyncLoading();
     try {
       await _service.login(email: email, password: password);
-      // Refresh providers to load new user's data
+      await _syncAfterAuthentication();
       _ref.read(expensesProvider.notifier).loadAll();
       _ref.read(debtsProvider.notifier).loadDebts();
       state = const AsyncData(true);
@@ -60,6 +60,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<bool>> {
     state = const AsyncLoading();
     try {
       await _service.verifyEmail(email: email, code: code);
+      await _syncAfterAuthentication();
       _ref.read(expensesProvider.notifier).loadAll();
       _ref.read(debtsProvider.notifier).loadDebts();
       state = const AsyncData(true);
@@ -86,6 +87,10 @@ class AuthNotifier extends StateNotifier<AsyncValue<bool>> {
     _ref.read(appLockProvider.notifier).releaseAfterLogout();
 
     state = const AsyncData(false);
+  }
+
+  Future<void> _syncAfterAuthentication() async {
+    await _ref.read(syncStateProvider.notifier).syncNow();
   }
 
   Future<void> deleteAccount(String code) async {

@@ -153,6 +153,11 @@ class AuthService {
     if (token is! String || token.isEmpty) {
       throw const FormatException('Authentication response is missing a token');
     }
+    final refreshToken = response['refresh_token'];
+    if (refreshToken is! String || refreshToken.isEmpty) {
+      throw const FormatException(
+          'Authentication response is missing a refresh token');
+    }
 
     final user = response['user'];
     final userName = user is Map<String, dynamic> &&
@@ -167,6 +172,7 @@ class AuthService {
         : email;
 
     await SecureStorage.saveToken(token);
+    await SecureStorage.saveRefreshToken(refreshToken);
     await SecureStorage.saveUserProfile(name: userName, email: userEmail);
   }
 

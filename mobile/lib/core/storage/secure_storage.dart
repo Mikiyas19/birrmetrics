@@ -4,6 +4,7 @@ class SecureStorage {
   static const _storage = FlutterSecureStorage();
 
   static const _tokenKey = 'auth_token';
+  static const _refreshTokenKey = 'refresh_token';
   static const _userNameKey = 'user_name';
   static const _userEmailKey = 'user_email';
   static const _themeModeKey = 'theme_mode';
@@ -17,8 +18,19 @@ class SecureStorage {
     return await _storage.read(key: _tokenKey);
   }
 
+  static Future<void> saveRefreshToken(String token) async {
+    await _storage.write(key: _refreshTokenKey, value: token);
+  }
+
+  static Future<String?> getRefreshToken() async {
+    return await _storage.read(key: _refreshTokenKey);
+  }
+
   static Future<void> deleteToken() async {
-    await _storage.delete(key: _tokenKey);
+    await Future.wait([
+      _storage.delete(key: _tokenKey),
+      _storage.delete(key: _refreshTokenKey),
+    ]);
   }
 
   static Future<void> saveUserProfile({

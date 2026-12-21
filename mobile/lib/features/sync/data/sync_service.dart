@@ -18,7 +18,7 @@ class SyncService {
 
   Future<String> fullSync() async {
     final token = await SecureStorage.getToken();
-    if (token == null) throw Exception('Not authenticated');
+    if (token == null || token.isEmpty) throw Exception('Not authenticated');
 
     // 1. PUSH local changes
     final unsyncedExpenses = await _expenseRepo.getUnsyncedExpenses();
@@ -57,10 +57,12 @@ class SyncService {
       };
 
       try {
-        final response = await _dio.post(
-          '/sync/batch',
-          data: payload,
-          options: Options(headers: {'Authorization': 'Bearer $token'}),
+        final response = await _authorizedRequest(
+          (accessToken) => _dio.post(
+            '/sync/batch',
+            data: payload,
+            options: Options(headers: {'Authorization': 'Bearer $accessToken'}),
+          ),
         );
 
         final body = response.data;
@@ -101,10 +103,12 @@ class SyncService {
     // 2. PULL remote changes
     int pullCount = 0;
     try {
-      final res = await _dio.get(
-        '/sync/pull',
-        queryParameters: {'since': ''},
-        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      final res = await _authorizedRequest(
+        (accessToken) => _dio.get(
+          '/sync/pull',
+          queryParameters: {'since': ''},
+          options: Options(headers: {'Authorization': 'Bearer $accessToken'}),
+        ),
       );
 
       final expenses = res.data['expenses'] as List<dynamic>? ?? [];
@@ -145,5 +149,59 @@ class SyncService {
       result[mapping['local_id'] as int] = mapping['sync_id'] as String;
     }
     return result;
+  }
+
+  Future<Response<dynamic>> _authorizedRequest(
+    Future<Response<dynamic>> Function(String token) request,
+  ) async {
+    final token = await SecureStorage.getToken();
+    if (token == null || token.isEmpty) throw Exception('Not authenticated');
+
+    try {
+      return await request(token);
+    } on DioException catch (error) {
+      if (error.response?.statusCode != 401) rethrow;
+    }
+
+    final refreshToken = await SecureStorage.getRefreshToken();
+    if (refreshToken == null || refreshToken.isEmpty) {
+      throw Exception(
+        'Your session expired. Sign in again to sync; unsynced data remains on this device.',
+      );
+    }
+
+    late final String accessToken;
+    try {
+      final response = await _dio.post(
+        '/auth/refresh',
+        data: {'refresh_token': refreshToken},
+      );
+      final body = response.data;
+      if (body is! Map<String, dynamic> ||
+          body['access_token'] is! String ||
+          (body['access_token'] as String).isEmpty) {
+        throw const FormatException('Invalid token refresh response');
+      }
+      accessToken = body['access_token'] as String;
+      await SecureStorage.saveToken(accessToken);
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 401) {
+        throw Exception(
+          'Your session expired. Sign in again to sync; unsynced data remains on this device.',
+        );
+      }
+      rethrow;
+    }
+
+    try {
+      return await request(accessToken);
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 401) {
+        throw Exception(
+          'Your session expired. Sign in again to sync; unsynced data remains on this device.',
+        );
+      }
+      rethrow;
+    }
   }
 }

@@ -220,6 +220,41 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	h.respondWithTokens(w, u.ID, u.Email, u.FullName)
 }
 
+func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.RefreshToken == "" {
+		response.Error(w, http.StatusBadRequest, "invalid refresh request")
+		return
+	}
+
+	claims, err := ParseToken(req.RefreshToken, h.cfg.JWTRefreshSecret)
+	if err != nil {
+		response.Error(w, http.StatusUnauthorized, "invalid refresh token")
+		return
+	}
+
+	accessTTL, err := time.ParseDuration(h.cfg.JWTAccessTTL)
+	if err != nil || accessTTL <= 0 {
+		response.Error(w, http.StatusInternalServerError, "invalid access token configuration")
+		return
+	}
+
+	accessToken, err := GenerateToken(
+		claims.UserID,
+		claims.Email,
+		h.cfg.JWTAccessSecret,
+		accessTTL,
+	)
+	if err != nil {
+		response.Error(w, http.StatusInternalServerError, "failed to create access token")
+		return
+	}
+
+	response.JSON(w, http.StatusOK, map[string]string{"access_token": accessToken})
+}
+
 func (h *Handler) writeAuthError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, service.ErrEmailAlreadyRegistered):
